@@ -170,7 +170,7 @@ def build_valuation_package(
         "All monetary figures strictly normalized to USD Millions ($M); share counts in Millions; per-share values in USD ($).",
         "Enterprise Value Bridge: Cash includes Cash & Equivalents + Short-Term Marketable Securities; "
         f"ASC 842 Operating Leases {'INCLUDED in' if lease_flag else 'EXCLUDED from'} Total Debt.",
-        f"DCF Base: LTM ({financials.ltm_label}) · Discounting: {'Mid-Year (UFCF t-0.5, PGM TV 4.5, Exit TV 5.0)' if active_assumptions.mid_year_convention else 'End-of-Year (all t=1..5)'} · "
+        f"DCF Base: {financials.ltm_label} · Discounting: {'Mid-Year (UFCF t-0.5, PGM TV 4.5, Exit TV 5.0)' if active_assumptions.mid_year_convention else 'End-of-Year (all t=1..5)'} · "
         "Default Operating NWC % anchored to LTM to prevent artificial Year 1 swings · GAAP EBIT (no SBC add-back; SBC shown as memo).",
         "Comps Multiples: 100% SEC-audited LTM financials; Peer statistics exclude the Target company.",
         "LBO Model: Non-circular Beginning-of-Period (BOP) interest debt schedule with mandatory amortization, revolver & optional cash sweep.",

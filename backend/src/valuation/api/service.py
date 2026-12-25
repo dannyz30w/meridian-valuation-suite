@@ -119,11 +119,10 @@ class ValuationService:
         target_fin, target_mkt = self._load_company(norm, force_refresh=force_refresh)
 
         if peer_override is not None:
+            # Keep manual/URL peer overrides strictly request-scoped so they never leak into default cached peers
             peer_res = self.peer_resolver.resolve_peers_detailed(
                 norm, sic=target_fin.sic, manual_override=peer_override
             )
-            with self._lock:
-                self._mem_peers[norm] = peer_res
         else:
             with self._lock:
                 peer_res = self._mem_peers.get(norm)

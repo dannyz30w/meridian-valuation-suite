@@ -169,13 +169,15 @@ export const CompsTab: React.FC<CompsTabProps> = ({
                       className={c.is_target ? 'bg-sky-50/80 font-semibold text-navy-900' : 'hover:bg-slate-50'}
                     >
                       <td className="num px-3 py-2 font-bold">{c.ticker}</td>
-                      <td className="max-w-[210px] truncate px-3 py-2">
-                        {c.company_name}
-                        {c.is_target && (
-                          <span className="ml-1.5 rounded bg-sky-800 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
-                            Target
-                          </span>
-                        )}
+                      <td className="px-3 py-2">
+                        <div className="flex max-w-[230px] items-center gap-1.5">
+                          <span className="truncate">{c.company_name}</span>
+                          {c.is_target && (
+                            <span className="shrink-0 rounded bg-sky-800 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
+                              Target
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="num px-3 py-2 text-right">{fmtPrice(c.share_price)}</td>
                       <td className="num px-3 py-2 text-right">{fmtUsdM(c.enterprise_value)}</td>
@@ -273,13 +275,15 @@ export const CompsTab: React.FC<CompsTabProps> = ({
                   {comps.companies.map((c) => (
                     <tr key={c.ticker} className={c.is_target ? 'bg-blue-50/70 font-semibold text-navy-900' : 'hover:bg-slate-50'}>
                       <td className="num px-3 py-2 font-bold">{c.ticker}</td>
-                      <td className="max-w-[210px] truncate px-3 py-2">
-                        {c.company_name}
-                        {c.is_target && (
-                          <span className="ml-1.5 rounded bg-navy-800 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
-                            Target
-                          </span>
-                        )}
+                      <td className="px-3 py-2">
+                        <div className="flex max-w-[230px] items-center gap-1.5">
+                          <span className="truncate">{c.company_name}</span>
+                          {c.is_target && (
+                            <span className="shrink-0 rounded bg-navy-800 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
+                              Target
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="num px-3 py-2 text-right">{fmtPrice(c.share_price)}</td>
                       <td className="num px-3 py-2 text-right">{fmtUsdM(c.market_cap)}</td>
