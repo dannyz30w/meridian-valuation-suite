@@ -145,13 +145,20 @@ class MarketClient:
         stale = self.cache.get_stale(cache_key)
         return stale or {}
 
-    def get_market_snapshot(self, ticker: str, force_refresh: bool = False) -> MarketSnapshot:
+    def get_market_snapshot(
+        self,
+        ticker: str,
+        force_refresh: bool = False,
+        include_beta_regression: bool = True,
+    ) -> MarketSnapshot:
         norm = ticker.strip().upper().replace(".", "-")
         cache_key = f"market:snapshot:{norm}"
         if not force_refresh:
             cached = self.cache.get(cache_key, self.ttl_seconds)
             if cached is not None:
-                return MarketSnapshot.model_validate(cached)
+                snap = MarketSnapshot.model_validate(cached)
+                if not include_beta_regression or snap.ols_beta is not None:
+                    return snap
 
         rf_rate, rf_source, rf_date = self.get_risk_free_rate(force_refresh=force_refresh)
 
@@ -203,26 +210,27 @@ class MarketClient:
                 except (TypeError, ValueError):
                     yahoo_beta = None
 
-            # Compute auditable 2Y weekly OLS regression beta against SPY
+            # Compute auditable 2Y weekly OLS regression beta against SPY (skip for comps peers to save latency)
             ols_beta: float | None = None
             ols_r2: float | None = None
             ols_n: int | None = None
-            try:
-                spy_map = self._get_spy_weekly_closes(force_refresh=force_refresh)
-                if spy_map:
-                    shist = t.history(period="2y", interval="1wk", auto_adjust=True)
-                    aligned_s: list[float] = []
-                    aligned_m: list[float] = []
-                    for idx, val in shist["Close"].dropna().items():
-                        dt = str(idx.date())
-                        if dt in spy_map and math.isfinite(float(val)):
-                            aligned_s.append(float(val))
-                            aligned_m.append(float(spy_map[dt]))
-                    res = _compute_ols_beta(aligned_s, aligned_m)
-                    if res is not None:
-                        ols_beta, ols_r2, ols_n = res
-            except Exception:
-                pass
+            if include_beta_regression:
+                try:
+                    spy_map = self._get_spy_weekly_closes(force_refresh=force_refresh)
+                    if spy_map:
+                        shist = t.history(period="2y", interval="1wk", auto_adjust=True)
+                        aligned_s: list[float] = []
+                        aligned_m: list[float] = []
+                        for idx, val in shist["Close"].dropna().items():
+                            dt = str(idx.date())
+                            if dt in spy_map and math.isfinite(float(val)):
+                                aligned_s.append(float(val))
+                                aligned_m.append(float(spy_map[dt]))
+                        res = _compute_ols_beta(aligned_s, aligned_m)
+                        if res is not None:
+                            ols_beta, ols_r2, ols_n = res
+                except Exception:
+                    pass
 
             if yahoo_beta is not None and yahoo_beta > 0.1:
                 beta_used = yahoo_beta

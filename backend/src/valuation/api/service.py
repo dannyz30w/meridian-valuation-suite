@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -38,11 +39,18 @@ class ValuationService:
         self._mem_datasets: dict[str, tuple[CompanyFinancials, MarketSnapshot]] = {}
         self._mem_peers: dict[str, PeerResolution] = {}
 
-    def _load_company(self, ticker: str, force_refresh: bool = False) -> tuple[CompanyFinancials, MarketSnapshot]:
+    def _load_company(
+        self,
+        ticker: str,
+        force_refresh: bool = False,
+        include_beta_regression: bool = True,
+    ) -> tuple[CompanyFinancials, MarketSnapshot]:
         norm = SECClient.normalize_ticker(ticker)
         with self._lock:
             if not force_refresh and norm in self._mem_datasets:
-                return self._mem_datasets[norm]
+                fin_mem, mkt_mem = self._mem_datasets[norm]
+                if not include_beta_regression or mkt_mem.ols_beta is not None:
+                    return fin_mem, mkt_mem
 
         cik, title = self.sec_client.lookup_cik(norm)
         submissions = self.sec_client.get_submissions(cik, force_refresh=force_refresh)
@@ -57,7 +65,11 @@ class ValuationService:
             submissions=submissions,
             url_index=url_index,
         )
-        market = self.market_client.get_market_snapshot(norm, force_refresh=force_refresh)
+        market = self.market_client.get_market_snapshot(
+            norm,
+            force_refresh=force_refresh,
+            include_beta_regression=include_beta_regression,
+        )
 
         with self._lock:
             self._mem_datasets[norm] = (financials, market)
@@ -68,13 +80,26 @@ class ValuationService:
         peer_tickers: list[str],
         force_refresh: bool = False,
     ) -> tuple[list[tuple[CompanyFinancials, MarketSnapshot]], dict[str, str]]:
+        if not peer_tickers:
+            return [], {}
         loaded: list[tuple[CompanyFinancials, MarketSnapshot]] = []
         failed: dict[str, str] = {}
-        for pt in peer_tickers:
-            try:
-                loaded.append(self._load_company(pt, force_refresh=force_refresh))
-            except Exception as exc:
-                failed[pt] = str(exc)
+        # SECClient rate limiter is thread-safe (<= 8 req/s) while Yahoo Finance requests run concurrently
+        with ThreadPoolExecutor(max_workers=min(4, len(peer_tickers))) as pool:
+            futures = {
+                pt: pool.submit(
+                    self._load_company,
+                    pt,
+                    force_refresh=force_refresh,
+                    include_beta_regression=False,
+                )
+                for pt in peer_tickers
+            }
+            for pt, fut in futures.items():
+                try:
+                    loaded.append(fut.result())
+                except Exception as exc:
+                    failed[pt] = str(exc)
         return loaded, failed
 
     def analyze(
