@@ -23,6 +23,7 @@ outputs/
 *.sqlite-wal
 *.sqlite-shm
 *.xlsx
+!samples/*.xlsx
 ~$*.xlsx
 
 # IDE / OS
