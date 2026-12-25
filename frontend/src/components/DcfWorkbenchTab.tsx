@@ -179,7 +179,7 @@ export const DcfWorkbenchTab: React.FC<DcfWorkbenchTabProps> = ({
           </div>
           <div className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-500">
             Revenue Growth & EBIT Margin for Years 1–5 are editable directly in the projection table below.
-            Default exit multiple is seeded from the Comps Peer Median LTM EV/EBITDA.
+            Default Operating NWC % is anchored to LTM to prevent artificial Year 1 swings; default Exit Multiple is seeded from Comps Peer Median LTM EV/EBITDA.
           </div>
         </section>
 
@@ -399,7 +399,15 @@ export const DcfWorkbenchTab: React.FC<DcfWorkbenchTabProps> = ({
                 <span className="num">{fmtUsdM(res.terminal_value)}</span>
               </div>
               <div className="flex justify-between py-1">
-                <span>PV of Terminal Value ({fmtPct(res.tv_pct_of_ev, 1)} of EV)</span>
+                <span>
+                  PV of Terminal Value ({fmtPct(res.tv_pct_of_ev, 1)} of EV ·{' '}
+                  {res.method === 'perpetuity_growth'
+                    ? assumptions.mid_year_convention
+                      ? 't=4.5 Mid-Yr'
+                      : 't=5.0 EOY'
+                    : 't=5.0 Exit'}
+                  )
+                </span>
                 <span className="num">{fmtUsdM(res.pv_terminal_value)}</span>
               </div>
               <div className="flex justify-between py-1">

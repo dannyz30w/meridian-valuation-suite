@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from valuation.domain.financials import CompanyFinancials
 from valuation.domain.market import MarketSnapshot
-from valuation.domain.provenance import AuditEntry
+from valuation.domain.provenance import AuditEntry, Severity
 from valuation.domain.valuation import (
     DCFAssumptions,
     FootballFieldRange,
@@ -45,6 +45,8 @@ def build_valuation_package(
     include_operating_leases: bool = False,
     mid_year_convention: bool = True,
     failed_peers: dict[str, str] | None = None,
+    peer_source: str = "curated_cluster",
+    peer_warning: str | None = None,
 ) -> ValuationPackage:
     """Assemble the complete, auditable ValuationPackage using pure calculations."""
     audit_log: list[AuditEntry] = list(financials.audit_log)
@@ -61,6 +63,17 @@ def build_valuation_package(
         audit_out=audit_log,
     )
 
+    if peer_warning:
+        audit_log.append(
+            AuditEntry(
+                severity=Severity.WARNING,
+                category="PEER_FALLBACK",
+                line_item="Peer Group",
+                message=peer_warning,
+                policy_applied="Flagged generic baseline; manual peer override recommended",
+            )
+        )
+
     # Run Comps first so peer median LTM EV/EBITDA can seed default DCF Exit Multiple
     comps = compute_comps(
         target_financials=financials,
@@ -69,6 +82,8 @@ def build_valuation_package(
         peer_datasets=peer_datasets,
         include_operating_leases=lease_flag,
         failed_peers=failed_peers,
+        peer_source=peer_source,
+        peer_warning=peer_warning,
     )
 
     default_assumptions = calibrate_default_assumptions(
@@ -147,8 +162,8 @@ def build_valuation_package(
         "All monetary figures strictly normalized to USD Millions ($M); share counts in Millions; per-share values in USD ($).",
         "Enterprise Value Bridge: Cash includes Cash & Equivalents + Short-Term Marketable Securities; "
         f"ASC 842 Operating Leases {'INCLUDED in' if lease_flag else 'EXCLUDED from'} Total Debt.",
-        f"DCF Base: LTM ({financials.ltm_label}) · Discounting: {'Mid-Year' if active_assumptions.mid_year_convention else 'End-of-Year'} · "
-        "GAAP EBIT (no Stock-Based Compensation add-back; SBC shown as memo).",
+        f"DCF Base: LTM ({financials.ltm_label}) · Discounting: {'Mid-Year (UFCF t-0.5, PGM TV 4.5, Exit TV 5.0)' if active_assumptions.mid_year_convention else 'End-of-Year (all t=1..5)'} · "
+        "Default Operating NWC % anchored to LTM to prevent artificial Year 1 swings · GAAP EBIT (no SBC add-back; SBC shown as memo).",
         "Comps Multiples: 100% SEC-audited LTM financials; Peer statistics exclude the Target company.",
         "LBO Model: Non-circular Beginning-of-Period (BOP) interest debt schedule with mandatory amortization, revolver & optional cash sweep.",
         f"Monte Carlo DCF: {monte_carlo.valid_iterations:,} correlated iterations (seed={mc_assumptions.seed}, basis={mc_assumptions.valuation_basis}).",

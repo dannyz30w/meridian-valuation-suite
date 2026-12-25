@@ -121,13 +121,14 @@ def run_monte_carlo(
                 ufcf_5 = ufcf
                 ebitda_5 = ebit + da
 
-        df5 = (1.0 + wacc_i) ** 5.0
+        df_pgm_tv = (1.0 + wacc_i) ** (4.5 if mid_year else 5.0)
+        df_exit_tv = (1.0 + wacc_i) ** 5.0
         tv_pgm = (ufcf_5 * (1.0 + tg_i)) / (wacc_i - tg_i)
-        ev_pgm = pv_ufcf_sum + tv_pgm / df5
+        ev_pgm = pv_ufcf_sum + tv_pgm / df_pgm_tv
         px_pgm = (ev_pgm - net_debt) / shares
 
         tv_exit = ebitda_5 * em_i
-        ev_exit = pv_ufcf_sum + tv_exit / df5
+        ev_exit = pv_ufcf_sum + tv_exit / df_exit_tv
         px_exit = (ev_exit - net_debt) / shares
 
         if mc.valuation_basis == "perpetuity_growth":

@@ -223,6 +223,8 @@ class CompsImpliedRange(BaseModel):
 class CompsOutput(BaseModel):
     target_ticker: str
     peer_tickers: list[str]
+    peer_source: str = "curated_cluster"
+    peer_warning: str | None = None
     include_operating_leases: bool
     companies: list[PeerCompanyMetrics]
     summary_stats: CompsSummaryStats

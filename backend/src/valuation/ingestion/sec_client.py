@@ -40,6 +40,11 @@ class SECClient:
         self._http.close()
 
     def _get_json(self, url: str, max_retries: int = 4) -> dict[str, Any]:
+        if self.settings.is_placeholder_user_agent:
+            raise SECClientError(
+                "SEC_USER_AGENT is not configured. Set SEC_USER_AGENT='Your Name your.email@domain.com' "
+                "in .env (local) or Vercel Environment Variables (production) before calling SEC EDGAR."
+            )
         last_exc: Exception | None = None
         for attempt in range(max_retries):
             self.rate_limiter.acquire()

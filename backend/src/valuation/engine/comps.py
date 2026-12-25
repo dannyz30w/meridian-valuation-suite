@@ -96,6 +96,8 @@ def compute_comps(
     peer_datasets: list[tuple[CompanyFinancials, MarketSnapshot]],
     include_operating_leases: bool = False,
     failed_peers: dict[str, str] | None = None,
+    peer_source: str = "curated_cluster",
+    peer_warning: str | None = None,
 ) -> CompsOutput:
     """Compute peer trading multiples (target strictly excluded from stats) and implied valuation."""
     target_row = _company_metrics(target_financials, target_market, include_operating_leases, is_target=True)
@@ -186,6 +188,8 @@ def compute_comps(
     return CompsOutput(
         target_ticker=target_financials.ticker,
         peer_tickers=[p.ticker for p in peer_rows],
+        peer_source=peer_source,
+        peer_warning=peer_warning,
         include_operating_leases=include_operating_leases,
         companies=[target_row, *peer_rows],
         summary_stats=summary,

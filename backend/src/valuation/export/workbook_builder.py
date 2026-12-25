@@ -952,9 +952,10 @@ def _build_dcf_sheet(ws: Worksheet, pkg: ValuationPackage, reg: CellRegistry) ->
     sh = reg.ref("dcf.shares")
     px = reg.ref("dcf.price")
 
-    # Left: PGM Bridge
+    # Left: PGM Bridge (Mid-Year discounts perpetuity TV at 4.5, EOY at 5.0)
+    my_ref = reg.ref("dcf.toggle_midyear", abs_col=True, abs_row=True)
     tv_row(0, 1, "Terminal Value (Undiscounted)", 3, f'=IF({wc}>{tg},({u5}*(1+{tg}))/({wc}-{tg}),"NM")', FMT_USD_M, "dcf.pgm.tv")
-    tv_row(1, 1, "PV of Terminal Value (Year 5)", 3, f'=IF(ISNUMBER({reg.ref("dcf.pgm.tv")}),{reg.ref("dcf.pgm.tv")}/((1+{wc})^5),"NM")', FMT_USD_M, "dcf.pgm.pv_tv")
+    tv_row(1, 1, "PV of Terminal Value (Mid-Yr 4.5 / EOY 5)", 3, f'=IF(ISNUMBER({reg.ref("dcf.pgm.tv")}),{reg.ref("dcf.pgm.tv")}/((1+{wc})^IF({my_ref},4.5,5)),"NM")', FMT_USD_M, "dcf.pgm.pv_tv")
     tv_row(2, 1, "PV of Explicit 5Y UFCFs", 3, f"=SUM({pv_range})", FMT_USD_M, "dcf.pgm.pv_ufcf")
     tv_row(3, 1, "Implied Enterprise Value", 3, f'=IF(ISNUMBER({reg.ref("dcf.pgm.pv_tv")}),{reg.ref("dcf.pgm.pv_ufcf")}+{reg.ref("dcf.pgm.pv_tv")},"NM")', FMT_USD_M, "dcf.pgm.ev", bold=True)
     tv_row(4, 1, "Terminal Value % of Implied EV", 3, f'=IF(AND(ISNUMBER({reg.ref("dcf.pgm.ev")}),{reg.ref("dcf.pgm.ev")}>0),{reg.ref("dcf.pgm.pv_tv")}/{reg.ref("dcf.pgm.ev")},"NM")', FMT_PCT, "dcf.pgm.tv_pct")
@@ -1026,7 +1027,7 @@ def _build_dcf_sheet(ws: Worksheet, pkg: ValuationPackage, reg: CellRegistry) ->
                 if is_pgm:
                     cell_f = (
                         f'=IF({w_ref}<={c_ref},"NM",'
-                        f'((({pv_terms})+((({u5_abs}*(1+{c_ref}))/({w_ref}-{c_ref}))/((1+{w_ref})^5)))-{nd_expr})/{sh_abs})'
+                        f'((({pv_terms})+((({u5_abs}*(1+{c_ref}))/({w_ref}-{c_ref}))/((1+{w_ref})^IF({my_ref},4.5,5))))-{nd_expr})/{sh_abs})'
                     )
                 else:
                     cell_f = (

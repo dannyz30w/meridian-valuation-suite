@@ -98,27 +98,31 @@ def calibrate_default_assumptions(
                 )
             )
 
-    # 4. D&A %, CapEx %, Operating NWC % of Revenue (3Y average — preserves negative NWC!)
+    # 4. D&A % and CapEx % (3Y average); anchor NWC % directly to LTM to prevent artificial Year 1 NWC jump
     da_pcts: list[float] = []
     capex_pcts: list[float] = []
-    nwc_pcts: list[float] = []
     for lbl in recent_fy:
         r = financials.income_statement[lbl].revenue.value
         if not r or r <= 0:
             continue
         da = financials.cash_flow[lbl].da.value
         cx = financials.cash_flow[lbl].capex.value
-        nwc = financials.balance_sheet[lbl].operating_nwc.value
         if da is not None:
             da_pcts.append(da / r)
         if cx is not None:
             capex_pcts.append(abs(cx) / r)
-        if nwc is not None:
-            nwc_pcts.append(nwc / r)
 
     da_pct = round(statistics.mean(da_pcts), 4) if da_pcts else 0.03
     capex_pct = round(statistics.mean(capex_pcts), 4) if capex_pcts else 0.03
-    nwc_pct = round(statistics.mean(nwc_pcts), 4) if nwc_pcts else 0.0
+
+    ltm_nwc = financials.balance_sheet[ltm_key].operating_nwc.value
+    if ltm_rev > 0 and ltm_nwc is not None:
+        nwc_pct = round(ltm_nwc / ltm_rev, 6)
+    else:
+        fy_fallback = fy_labels[-1] if fy_labels else None
+        fy_rev = financials.income_statement[fy_fallback].revenue.value if fy_fallback else None
+        fy_nwc = financials.balance_sheet[fy_fallback].operating_nwc.value if fy_fallback else None
+        nwc_pct = round(fy_nwc / fy_rev, 6) if (fy_rev and fy_rev > 0 and fy_nwc is not None) else 0.0
 
     # 5. Cost of Debt & WACC preview to enforce terminal growth < WACC - 1%
     pretax_kd = estimate_pretax_cost_of_debt(
@@ -179,6 +183,7 @@ def _implied_price_from_ufcfs(
     diluted_shares_m: float,
     terminal_growth: float | None = None,
     exit_multiple: float | None = None,
+    mid_year_convention: bool = True,
 ) -> float | None:
     if wacc <= 0 or diluted_shares_m <= 0:
         return None
@@ -187,11 +192,13 @@ def _implied_price_from_ufcfs(
         if wacc <= terminal_growth + 1e-6:
             return None
         tv = (ufcfs[-1] * (1.0 + terminal_growth)) / (wacc - terminal_growth)
+        tv_period = 4.5 if mid_year_convention else 5.0
     elif exit_multiple is not None:
         tv = ebitda_5 * exit_multiple
+        tv_period = 5.0
     else:
         raise ValueError("Provide either terminal_growth or exit_multiple.")
-    pv_tv = tv / ((1.0 + wacc) ** 5.0)
+    pv_tv = tv / ((1.0 + wacc) ** tv_period)
     implied_ev = pv_ufcfs + pv_tv
     implied_eq = implied_ev - net_debt_plus_pref_mi
     return implied_eq / diluted_shares_m
@@ -282,9 +289,10 @@ def run_dcf(
     shares = ev_bridge.diluted_shares_m
     price_now = market.price
 
-    # 1. Perpetuity Growth Method (PGM)
+    # 1. Perpetuity Growth Method (PGM) — mid-year discounting at 4.5 (vs 5.0 EOY)
     tv_pgm = (y5.ufcf * (1.0 + g)) / (wacc - g)
-    pv_tv_pgm = tv_pgm / ((1.0 + wacc) ** 5.0)
+    tv_pgm_period = 4.5 if assumptions.mid_year_convention else 5.0
+    pv_tv_pgm = tv_pgm / ((1.0 + wacc) ** tv_pgm_period)
     ev_pgm = sum_pv_ufcf + pv_tv_pgm
     eq_pgm = (
         ev_pgm
@@ -366,7 +374,8 @@ def run_dcf(
     grid_g = [
         [
             _implied_price_from_ufcfs(
-                ufcfs, periods, y5.ebitda, rw, bridge_deduction, shares, terminal_growth=cg
+                ufcfs, periods, y5.ebitda, rw, bridge_deduction, shares,
+                terminal_growth=cg, mid_year_convention=assumptions.mid_year_convention,
             )
             for cg in g_axis
         ]
@@ -375,7 +384,8 @@ def run_dcf(
     grid_m = [
         [
             _implied_price_from_ufcfs(
-                ufcfs, periods, y5.ebitda, rw, bridge_deduction, shares, exit_multiple=cm
+                ufcfs, periods, y5.ebitda, rw, bridge_deduction, shares,
+                exit_multiple=cm, mid_year_convention=assumptions.mid_year_convention,
             )
             for cm in m_axis
         ]

@@ -457,3 +457,62 @@ def test_monte_carlo_reproducibility_and_zero_volatility():
     assert sum(d.variance_share for d in r1.driver_contributions) == pytest.approx(1.0, abs=1e-5)
     assert 0.0 <= r1.prob_above_market <= 1.0
 
+
+def test_midyear_pgm_tv_4_5_vs_exit_5_0_and_ltm_nwc_anchor():
+    """Verify PGM TV discounts at 4.5 (mid-year) vs 5.0 (EOY), Exit TV always at 5.0, and LTM NWC anchor prevents Yr1 jump."""
+    from valuation.engine.dcf import calibrate_default_assumptions
+
+    fin = _make_fixture_company(
+        revenue=1000.0, ebit=200.0, da=50.0, capex=50.0, shares=100.0,
+        cash=100.0, st_debt=0.0, lt_debt=200.0, tca=250.0, tcl=200.0,
+    )
+    # OpNWC = (250-100) - (200-0) = -50 -> LTM NWC % = -5.0%
+    mkt = _make_market(price=20.0)
+    ev = compute_ev_bridge(fin, mkt)
+    defaults = calibrate_default_assumptions(fin, mkt, ev, peer_median_ev_ebitda=12.0, mid_year_convention=True)
+    assert defaults.nwc_pct_rev == pytest.approx(-0.05, abs=1e-6)
+
+    dcf_my = run_dcf(fin, mkt, ev, defaults)
+    # Year 1 ΔNWC must equal pure incremental growth (Rev_1 - Rev_0) * nwc_pct_rev
+    y1 = dcf_my.projections[0]
+    expected_dnwc = (y1.revenue - 1000.0) * defaults.nwc_pct_rev
+    assert y1.change_in_nwc == pytest.approx(expected_dnwc, abs=1e-6)
+
+    # Mid-year PGM TV discounted at 4.5; Exit TV at 5.0
+    w = dcf_my.wacc.wacc
+    assert dcf_my.perpetuity_growth_result.pv_terminal_value == pytest.approx(
+        dcf_my.perpetuity_growth_result.terminal_value / ((1.0 + w) ** 4.5), rel=1e-6
+    )
+    assert dcf_my.exit_multiple_result.pv_terminal_value == pytest.approx(
+        dcf_my.exit_multiple_result.terminal_value / ((1.0 + w) ** 5.0), rel=1e-6
+    )
+    assert dcf_my.sensitivity_wacc_vs_g.values[2][2] == pytest.approx(
+        dcf_my.perpetuity_growth_result.implied_share_price, abs=1e-6
+    )
+
+    # EOY discounts both at 5.0
+    dcf_eoy = run_dcf(fin, mkt, ev, defaults.model_copy(update={"mid_year_convention": False}))
+    assert dcf_eoy.perpetuity_growth_result.pv_terminal_value == pytest.approx(
+        dcf_eoy.perpetuity_growth_result.terminal_value / ((1.0 + w) ** 5.0), rel=1e-6
+    )
+
+
+def test_unmapped_sic_peer_fallback_warns_loudly():
+    """Verify unmapped SIC tickers flag generic_largecap_fallback + explicit warning."""
+    from valuation.ingestion.peer_resolver import PeerResolver
+
+    class _FakeSEC:
+        @staticmethod
+        def normalize_ticker(t: str) -> str:
+            return t.strip().upper()
+
+        def get_ticker_map(self):
+            return {t: {"cik_str": "0000000001", "title": t} for t in ["MSFT", "AAPL", "WMT", "JNJ", "PG", "HON"]}
+
+    resolver = PeerResolver(_FakeSEC())  # type: ignore[arg-type]
+    res = resolver.resolve_peers_detailed("ZZZZ", sic="9999")
+    assert res.source == "generic_largecap_fallback"
+    assert res.warning is not None and "Unmapped SIC" in res.warning
+    assert len(res.peers) == 6
+
+

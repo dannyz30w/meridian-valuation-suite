@@ -19,7 +19,7 @@ from valuation.engine.orchestrator import build_valuation_package
 from valuation.export.workbook_builder import WorkbookBuildResult, build_valuation_workbook
 from valuation.ingestion.cache import SQLiteCache
 from valuation.ingestion.market_client import MarketClient
-from valuation.ingestion.peer_resolver import PeerResolver
+from valuation.ingestion.peer_resolver import PeerResolution, PeerResolver
 from valuation.ingestion.sec_client import SECClient
 from valuation.standardization.normalizer import FinancialNormalizer
 
@@ -36,7 +36,7 @@ class ValuationService:
         self.normalizer = FinancialNormalizer()
         self._lock = threading.Lock()
         self._mem_datasets: dict[str, tuple[CompanyFinancials, MarketSnapshot]] = {}
-        self._mem_peers: dict[str, list[str]] = {}
+        self._mem_peers: dict[str, PeerResolution] = {}
 
     def _load_company(self, ticker: str, force_refresh: bool = False) -> tuple[CompanyFinancials, MarketSnapshot]:
         norm = SECClient.normalize_ticker(ticker)
@@ -92,18 +92,20 @@ class ValuationService:
         target_fin, target_mkt = self._load_company(norm, force_refresh=force_refresh)
 
         if peer_override is not None:
-            peers = self.peer_resolver.resolve_peers(norm, sic=target_fin.sic, manual_override=peer_override)
+            peer_res = self.peer_resolver.resolve_peers_detailed(
+                norm, sic=target_fin.sic, manual_override=peer_override
+            )
             with self._lock:
-                self._mem_peers[norm] = peers
+                self._mem_peers[norm] = peer_res
         else:
             with self._lock:
-                peers = self._mem_peers.get(norm)
-            if not peers or force_refresh:
-                peers = self.peer_resolver.resolve_peers(norm, sic=target_fin.sic)
+                peer_res = self._mem_peers.get(norm)
+            if peer_res is None or force_refresh:
+                peer_res = self.peer_resolver.resolve_peers_detailed(norm, sic=target_fin.sic)
                 with self._lock:
-                    self._mem_peers[norm] = peers
+                    self._mem_peers[norm] = peer_res
 
-        peer_datasets, failed_peers = self._load_peers(peers, force_refresh=force_refresh)
+        peer_datasets, failed_peers = self._load_peers(peer_res.peers, force_refresh=force_refresh)
         return build_valuation_package(
             financials=target_fin,
             market=target_mkt,
@@ -114,6 +116,8 @@ class ValuationService:
             include_operating_leases=include_operating_leases,
             mid_year_convention=mid_year_convention,
             failed_peers=failed_peers,
+            peer_source=peer_res.source,
+            peer_warning=peer_res.warning,
         )
 
     def recalculate(

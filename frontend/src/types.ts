@@ -259,6 +259,8 @@ export interface CompsImpliedRange {
 export interface CompsOutput {
   target_ticker: string;
   peer_tickers: string[];
+  peer_source?: string;
+  peer_warning?: string | null;
   include_operating_leases: boolean;
   companies: PeerCompanyMetrics[];
   summary_stats: {
