@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "atlas-valuation-suite"
+name = "meridian-valuation"
 version = "0.1.0"
 description = "Automated Institutional Valuation Suite — SEC EDGAR XBRL standardization, DCF, Comps, and auditable live-formula Excel export."
 requires-python = ">=3.10"

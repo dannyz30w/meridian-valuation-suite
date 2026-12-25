@@ -80,7 +80,7 @@ def health() -> dict:
     )
     return {
         "status": "ok",
-        "service": "atlas-valuation-suite",
+        "service": "meridian-valuation",
         "sec_user_agent_configured": not svc.settings.is_placeholder_user_agent,
         "excel_com_available": excel_available,
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -177,7 +177,7 @@ def export_xlsx(req: ExportRequest) -> Response:
             peers=req.peers,
         )
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        filename = f"{pkg.ticker}_Institutional_Valuation_{stamp}.xlsx"
+        filename = f"{pkg.ticker}_Meridian_Valuation_{stamp}.xlsx"
         data = build_res.output_path.read_bytes()
         return Response(
             content=data,

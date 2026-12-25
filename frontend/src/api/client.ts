@@ -145,7 +145,7 @@ export async function downloadWorkbookXlsx(
   const blob = await res.blob();
   const disposition = res.headers.get('Content-Disposition') || '';
   const match = disposition.match(/filename="?([^"]+)"?/i);
-  const filename = match ? match[1] : `${ticker}_Institutional_Valuation.xlsx`;
+  const filename = match ? match[1] : `${ticker}_Meridian_Valuation.xlsx`;
 
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

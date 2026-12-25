@@ -13,7 +13,7 @@ from valuation.config import get_settings
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="Automated Institutional Valuation Suite",
+        title="Meridian Valuation Suite",
         description="Auditable SEC EDGAR 3-statement standardization, 5Y DCF, Comps, and live-formula Excel export.",
         version="0.1.0",
     )

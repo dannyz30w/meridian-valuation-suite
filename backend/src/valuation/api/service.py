@@ -158,6 +158,6 @@ class ValuationService:
         )
         if output_path is None:
             stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-            output_path = self.settings.resolved_outputs_dir / f"{norm}_Institutional_Valuation_{stamp}.xlsx"
+            output_path = self.settings.resolved_outputs_dir / f"{norm}_Meridian_Valuation_{stamp}.xlsx"
         build_res = build_valuation_workbook(pkg, output_path)
         return build_res, pkg

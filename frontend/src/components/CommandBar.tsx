@@ -42,11 +42,11 @@ export const CommandBar: React.FC<CommandBarProps> = ({
         {/* Brand */}
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded bg-blue-600 font-mono text-sm font-bold tracking-tight shadow-sm">
-            AV
+            MV
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold tracking-wide">ATLAS Valuation Suite</span>
+              <span className="text-sm font-semibold tracking-wide">Meridian Valuation Suite</span>
               <span className="rounded bg-navy-700 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-blue-200">
                 SEC EDGAR Live
               </span>
