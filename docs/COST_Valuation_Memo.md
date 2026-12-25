@@ -8,7 +8,7 @@
 
 ### Executive Takeaway — *Exceptional Business, Demanding Valuation*
 
-Costco is one of the highest-quality compounding businesses in global retail: `90%+` membership renewal rates, a self-funding negative operating working capital cycle (`-10.1%` of revenue; `-$31.4B`), and consistent international warehouse expansion. **However, at `$1,051.81` (`30.3x` LTM EV/EBITDA, `48.0x` P/E), the market prices in an extraordinarily durable growth and multiple regime.** Even after overriding Meridian's conservative automated defaults to reflect Costco's superior business model, the stock trades **above the 90th percentile (`$1,017.46`)** of my correlated Monte Carlo DCF distribution — implying **`6.2%+` perpetual growth** at a `22.0x` exit multiple. **Stance: Hold / Neutral at current levels; accumulate on pullbacks toward `$600–$750` (better risk/reward).**
+Costco is one of the highest-quality compounding businesses in global retail: `90%+` membership renewal rates, a self-funding negative operating working capital cycle (`-10.1%` of revenue; `-$31.4B`), and consistent international warehouse expansion. **However, at `$1,051.81` (`30.3x` LTM EV/EBITDA, `48.0x` P/E), the market prices in an extraordinarily durable growth and multiple regime.** Even after overriding Meridian's conservative automated defaults to reflect Costco's superior business model, the stock trades **above the 90th percentile (`$840.28`)** of my correlated Monte Carlo DCF distribution — implying **`6.21%` perpetual growth** at a `22.0x` exit multiple. **Stance: Hold / Neutral at current levels; accumulate on pullbacks toward `$600–$750` (better risk/reward).**
 
 ---
 
@@ -36,10 +36,10 @@ Costco is one of the highest-quality compounding businesses in global retail: `9
 | **EBIT Margin (Yr 1–5)** | `3.90% → 3.76%` | **`4.00% → 4.20%`** | Costco caps core merchandise markups, but Kirkland Signature mix and high-margin membership fee flow-through support modest `~30 bps` structural expansion. |
 | **Beta / WACC** | `β = 0.823` / `8.87%` | **`β = 0.780` / `8.67%`** | Reflects defensive subscription-like demand; note 2Y weekly OLS regression beta vs. `SPY` is even lower (`0.21`), though I avoid aggressively lowering WACC to manufacture artificial upside. |
 | **Terminal Growth / Exit Mult.** | `2.50%` / `9.4x` | **`3.00%` / `22.0x`** | `9.4x` treats Costco like a leveraged grocer. `22.0x` (~in line with `WMT` today) credits Costco's `90%+` renewal moat and negative-NWC cash conversion while still building in multiple compression from `30.3x` today. |
-| **Implied Price — DCF PGM** | `$326.38` (`7.2x` impl.) | **`$439.33`** (`9.2x` impl.) | Mid-year discounted (`t = 4.5`) perpetuity growth TV. |
-| **Implied Price — DCF Exit** | `$380.44` (`3.95%` impl. `g`) | **`$838.21`** (`6.21%` impl. `g`) | Point-in-time Year 5 exit sale (`t = 5.0`). |
-| **Monte Carlo Blended (`P10–P90`)** | `$154.96 – $596.96` (`P50 $354.06`) | **`$327.35 – $1,017.46` (`P50 $638.90`)** | **Only `8.3%`** of correlated simulations exceed `$1,051.81` market price. |
-| **LBO Sanity Check (`36.5x` Entry)** | `6.0%` IRR / `1.34x` MoM | *(Not an LBO candidate)* | At `36.5x` offer EV/EBITDA (`+20%` premium), debt capacity funds `<20%` of purchase price; PE Ability-to-Pay for a `20%` IRR is **`$771.75`**. |
+| **Implied Price — DCF PGM** | `$326.38` (`7.2x` impl.) | **`$438.54`** (`9.2x` impl.) | Mid-year discounted (`t = 4.5`) perpetuity growth TV. |
+| **Implied Price — DCF Exit** | `$380.44` (`3.95%` impl. `g`) | **`$837.42`** (`6.21%` impl. `g`) | Point-in-time Year 5 exit sale (`t = 5.0`). |
+| **Monte Carlo Blended (`P10–P90`)** | `$252.09 – $476.95` (`P50 $354.37`) | **`$475.44 – $840.28` (`P50 $637.60`)** | Floored at `$0.00` (limited liability) with proportional thin-margin `EBIT Margin σ` (`0.46%` base / `0.49%` adj., ~12% rel. EBIT swing). **Only `0.6%`** of adjusted simulations exceed `$1,051.81` (`0.0%` baseline). |
+| **LBO Sanity Check (`36.5x` Entry)** | `6.0%` IRR / `1.34x` MoM | *(Not an LBO candidate)* | At `36.5x` offer EV/EBITDA (`+20%` premium), debt funds `<20%` of purchase price. The `$771.75` Ability-to-Pay (`20%` IRR) assumes a **flat `36.5x` exit multiple** matching entry — if exit compresses to a more realistic **`22.0x`**, `20%` IRR Ability-to-Pay drops sharply to **`$526.14`** (`-5.2%` IRR / `0.76x` MoM on baseline ops; **`$584.75`** / `-2.1%` IRR / `0.90x` MoM on analyst-adjusted ops). |
 
 ---
 

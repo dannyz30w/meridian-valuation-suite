@@ -516,3 +516,45 @@ def test_unmapped_sic_peer_fallback_warns_loudly():
     assert len(res.peers) == 6
 
 
+def test_monte_carlo_limited_liability_floor_and_thin_margin_calibration():
+    """Verify proportional EBIT margin sigma scaling and $0.00 limited-liability equity share price floor."""
+    from valuation.domain.valuation import MonteCarloAssumptions
+    from valuation.engine.monte_carlo import calibrate_default_mc_assumptions, run_monte_carlo
+
+    # 1. Calibration checks: thin margin (4.0%) -> 48 bps; high margin (30.0%) -> capped at 150 bps
+    fin_thin = _make_fixture_company(
+        revenue=1000.0, ebit=40.0, da=10.0, capex=15.0, shares=100.0,
+        cash=20.0, st_debt=100.0, lt_debt=300.0,
+    )
+    mkt = _make_market(price=10.0)
+    ev_thin = compute_ev_bridge(fin_thin, mkt)
+    dcf_a_thin = DCFAssumptions(
+        revenue_growth=[0.04, 0.04, 0.04, 0.04, 0.04],
+        ebit_margin=[0.04, 0.04, 0.04, 0.04, 0.04],
+        tax_rate=0.21, da_pct_rev=0.01, capex_pct_rev=0.015, nwc_pct_rev=0.0,
+        mid_year_convention=True, include_operating_leases=False,
+        risk_free_rate=0.04, equity_risk_premium=0.0475, beta=1.0,
+        pretax_cost_of_debt=0.06, terminal_growth_rate=0.025, exit_ebitda_multiple=10.0,
+    )
+    dcf_thin = run_dcf(fin_thin, mkt, ev_thin, dcf_a_thin)
+    cal_thin = calibrate_default_mc_assumptions(dcf_thin)
+    assert cal_thin.ebit_margin_std == pytest.approx(0.0048, abs=1e-6)
+
+    dcf_a_high = dcf_a_thin.model_copy(update={"ebit_margin": [0.30, 0.30, 0.30, 0.30, 0.30]})
+    dcf_high = run_dcf(fin_thin, mkt, ev_thin, dcf_a_high)
+    cal_high = calibrate_default_mc_assumptions(dcf_high)
+    assert cal_high.ebit_margin_std == pytest.approx(0.015, abs=1e-6)
+
+    # 2. Distressed thin-margin + high-leverage run with large sigma must floor equity share price at $0.00
+    mc_distressed = run_monte_carlo(
+        dcf_thin, ev_thin,
+        MonteCarloAssumptions(
+            iterations=1000, seed=42, valuation_basis="blended",
+            ebit_margin_std=0.05,
+        ),
+    )
+    assert mc_distressed.min_val >= 0.0
+    assert mc_distressed.p5 >= 0.0
+    assert all(b.bin_start >= 0.0 for b in mc_distressed.histogram)
+
+

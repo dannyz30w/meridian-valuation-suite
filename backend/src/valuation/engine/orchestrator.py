@@ -19,7 +19,7 @@ from valuation.engine.comps import compute_comps
 from valuation.engine.dcf import calibrate_default_assumptions, run_dcf
 from valuation.engine.ev_bridge import compute_ev_bridge
 from valuation.engine.lbo import calibrate_default_lbo_assumptions, run_lbo
-from valuation.engine.monte_carlo import run_monte_carlo
+from valuation.engine.monte_carlo import calibrate_default_mc_assumptions, run_monte_carlo
 
 
 def _band_from_grid(grid: SensitivityGrid) -> tuple[float | None, float | None]:
@@ -111,7 +111,7 @@ def build_valuation_package(
     lbo = run_lbo(ev_bridge=ev_bridge, dcf=dcf, assumptions=active_lbo, default_assumptions=default_lbo)
 
     # Phase 2: Correlated Monte Carlo DCF simulation
-    mc_assumptions = mc_assumptions_override or MonteCarloAssumptions()
+    mc_assumptions = mc_assumptions_override or calibrate_default_mc_assumptions(dcf)
     monte_carlo = run_monte_carlo(dcf=dcf, ev_bridge=ev_bridge, assumptions=mc_assumptions)
 
     pgm_low, pgm_high = _band_from_grid(dcf.sensitivity_wacc_vs_g)
@@ -166,7 +166,9 @@ def build_valuation_package(
         "Default Operating NWC % anchored to LTM to prevent artificial Year 1 swings · GAAP EBIT (no SBC add-back; SBC shown as memo).",
         "Comps Multiples: 100% SEC-audited LTM financials; Peer statistics exclude the Target company.",
         "LBO Model: Non-circular Beginning-of-Period (BOP) interest debt schedule with mandatory amortization, revolver & optional cash sweep.",
-        f"Monte Carlo DCF: {monte_carlo.valid_iterations:,} correlated iterations (seed={mc_assumptions.seed}, basis={mc_assumptions.valuation_basis}).",
+        f"Monte Carlo DCF: {monte_carlo.valid_iterations:,} correlated iterations (seed={mc_assumptions.seed}, "
+        f"basis={mc_assumptions.valuation_basis}, $0.00 limited-liability floor, "
+        "EBIT Margin σ scaled at 12% of avg margin bounded 25–150 bps).",
     ]
 
     return ValuationPackage(

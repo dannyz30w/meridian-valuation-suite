@@ -4,7 +4,7 @@
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-meridian--valuation.vercel.app-0f172a?style=for-the-badge)](https://meridian-valuation.vercel.app)
 [![Excel Export](https://img.shields.io/badge/Excel-7%20Tabs%20%7C%20760%2B%20Live%20Formulas-15803d?style=for-the-badge)](samples/COST_Meridian_Valuation.xlsx)
-[![Tests](https://img.shields.io/badge/pytest-17%2F17%20Passing-1d4ed8?style=for-the-badge)](#verification--test-suite)
+[![Tests](https://img.shields.io/badge/pytest-18%2F18%20Passing-1d4ed8?style=for-the-badge)](#verification--test-suite)
 
 ---
 
@@ -73,7 +73,7 @@ Writing these down explicitly matters more than any UI flourish — these are th
   - *Financials & REITs:* Unlevered EV/EBITDA DCF is inappropriate for banks, insurers (`SIC 6000–6499`), and REITs (`SIC 6798`); Meridian surfaces an explicit methodology warning instead of pretending the multiple applies.
   - *GAAP-Only Comps:* Comps multiples are strictly trailing SEC-audited LTM (no sell-side NTM consensus estimates yet), and `COST`'s `GrossProfit` tag reconciliation is bridged via `other_opex` so Excel's `EBIT` always equals SEC-reported `OperatingIncomeLoss`.
   - *Serverless Ephemeral Cache:* On Vercel, SQLite caching lives in `/tmp` per warm container; cold instances re-fetch live data directly from SEC EDGAR and Yahoo Finance (requiring `SEC_USER_AGENT` set in env vars).
-  - *Monte Carlo Volatility:* Python executes the deterministic Cholesky draws (`seed=42`) to avoid volatile Excel `RAND()` recalculation churn; Excel recalculates all frequency, cumulative, variance-share, and vs.-market formulas live.
+  - *Monte Carlo Calibration & Limited Liability:* Python executes the deterministic Cholesky draws (`seed=42`) to avoid volatile Excel `RAND()` recalculation churn; Excel recalculates all frequency, cumulative, variance-share, and vs.-market formulas live. Implied share prices are floored at **`$0.00`** (equity limited liability), default `EBIT Margin σ` scales proportionally at **`12%` of average EBIT margin (bounded `25–150 bps`)** so thin-margin retailers aren't distorted by software-sized margin swings, and if the current market price sits outside the visible P1–P99 histogram range, the chart renders an explicit **off-scale badge** rather than clamping the line to an edge bin.
 
 ---
 
@@ -85,8 +85,8 @@ Run locally from `backend/`:
 uv run pytest -v
 ```
 
-**Latest Verified Run — `17/17 passed` (24.86s):**
-- **Unit (`9/9`):** AST purity check (`domain/` & `engine/`), EV bridge & lease toggle, hand-calculated WACC, hand-calculated 5Y DCF (negative NWC, mid-year PGM `4.5` vs. Exit `5.0`, LTM NWC zero-jump anchor), Comps target exclusion & `"NM"` handling, 52/53-week retail calendar & cumulative YTD LTM stitching, unmapped SIC peer fallback warning, hand-calculated LBO + `20.00%` Ability-to-Pay round-trip, deterministic Monte Carlo zero-sigma collapse, and negative Excel formula-auditor tests (`#DIV/0!`, `#NAME?`, `#REF!`, cycles).
+**Latest Verified Run — `18/18 passed` (19.38s):**
+- **Unit (`12/12`):** AST purity check (`domain/` & `engine/`), EV bridge & lease toggle, hand-calculated WACC, hand-calculated 5Y DCF (negative NWC, mid-year PGM `4.5` vs. Exit `5.0`, LTM NWC zero-jump anchor), Comps target exclusion & `"NM"` handling, 52/53-week retail calendar & cumulative YTD LTM stitching, unmapped SIC peer fallback warning, hand-calculated LBO + `20.00%` Ability-to-Pay round-trip, deterministic Monte Carlo zero-sigma collapse, Monte Carlo `$0.00` limited-liability floor & proportional thin-margin `EBIT Margin σ` calibration, and negative Excel formula-auditor tests (`#DIV/0!`, `#NAME?`, `#REF!`, cycles).
 - **Live SEC EDGAR E2E Integration (`3/3`):** `AAPL`, `COST`, `MSFT` (`$0.0M` balance-sheet variance, positive EV reconciliation, WACC bounds, populated `sec.gov` provenance).
 - **7-Tab Excel Static + Live Formula Parity Audit (`3/3`):** Independently parses & evaluates every formula cell using `openpyxl.formula.tokenizer`, verifying **0 errors**, **0 null formulas**, **0 `_xlfn`**, **Blue/Black/Green** color rules, and **`$0.000000` max diff** vs. Python.
 

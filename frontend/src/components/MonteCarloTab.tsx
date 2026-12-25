@@ -88,8 +88,17 @@ export const MonteCarloTab: React.FC<MonteCarloTabProps> = ({
     ).label;
   };
 
+  const histMin = histData.length ? histData[0].binStart : 0;
+  const histMax = histData.length ? histData[histData.length - 1].binEnd : 0;
+  const mktInHistRange =
+    histData.length > 0 &&
+    mc.current_share_price >= histMin &&
+    mc.current_share_price <= histMax;
+  const mktOffRight = histData.length > 0 && mc.current_share_price > histMax;
+  const mktOffLeft = histData.length > 0 && mc.current_share_price < histMin;
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* KPI Ribbon */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {cards.map((c) => (
@@ -116,7 +125,7 @@ export const MonteCarloTab: React.FC<MonteCarloTabProps> = ({
             <Play className="h-3 w-3" /> {running ? 'Simulating…' : 'Run Simulation'}
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-x-5 gap-y-2.5 p-4 text-xs sm:grid-cols-4 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-2 p-3 text-xs sm:grid-cols-4 lg:grid-cols-5">
           <label className="flex flex-col gap-1">
             <span className="text-slate-600">Valuation Basis</span>
             <select
@@ -168,7 +177,7 @@ export const MonteCarloTab: React.FC<MonteCarloTabProps> = ({
             <span className="text-slate-600">EBIT Margin σ (%)</span>
             <input
               type="number"
-              step={0.25}
+              step={0.05}
               value={Number((assumptions.ebit_margin_std * 100).toFixed(2))}
               onChange={(e) => {
                 const v = parseFloat(e.target.value);
@@ -272,7 +281,17 @@ export const MonteCarloTab: React.FC<MonteCarloTabProps> = ({
               P50: {fmtPrice(mc.p50_median)} · Mkt: {fmtPrice(mc.current_share_price)}
             </span>
           </div>
-          <div className="h-[300px] p-4">
+          {(mktOffRight || mktOffLeft) && (
+            <div className={`flex items-center px-4 pt-2 ${mktOffRight ? 'justify-end' : 'justify-start'}`}>
+              <span className="inline-flex items-center gap-1 rounded border border-rose-300 bg-rose-50 px-2 py-0.5 font-mono text-[11px] font-bold text-rose-700">
+                {mktOffLeft && '← '}
+                Mkt {fmtPrice(mc.current_share_price)} (off-scale{' '}
+                {mktOffRight ? `> P99 ${fmtPrice(histMax)}` : `< P1 ${fmtPrice(histMin)}`})
+                {mktOffRight && ' →'}
+              </span>
+            </div>
+          )}
+          <div className="h-[265px] p-3">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={histData} margin={{ top: 20, right: 20, left: 6, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
@@ -306,7 +325,7 @@ export const MonteCarloTab: React.FC<MonteCarloTabProps> = ({
                   strokeWidth={2}
                   label={{ value: 'P50', position: 'top', fill: '#2563EB', fontSize: 10, fontWeight: 700 }}
                 />
-                {mc.current_share_price >= mc.min_val && mc.current_share_price <= mc.max_val && (
+                {mktInHistRange && (
                   <ReferenceLine
                     x={nearestLabel(mc.current_share_price)}
                     stroke="#DC2626"
@@ -332,7 +351,7 @@ export const MonteCarloTab: React.FC<MonteCarloTabProps> = ({
           <div className="border-b border-slate-200 bg-navy-800 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white">
             Driver Variance Attribution (Tornado)
           </div>
-          <div className="h-[220px] p-4">
+          <div className="h-[195px] p-3">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={tornadoData} layout="vertical" margin={{ top: 6, right: 20, left: 10, bottom: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />

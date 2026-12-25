@@ -77,6 +77,7 @@ def test_live_e2e_pipeline_and_accounting_invariants(valuation_service: Valuatio
     # 9. Phase 2 Monte Carlo invariants
     mc = pkg.monte_carlo
     assert mc.valid_iterations >= 200
+    assert mc.min_val >= 0.0
     assert mc.p5 <= mc.p10 <= mc.p25 <= mc.p50_median <= mc.p75 <= mc.p90 <= mc.p95
     assert 0.0 <= mc.prob_above_market <= 1.0
     assert sum(b.count for b in mc.histogram) == mc.valid_iterations

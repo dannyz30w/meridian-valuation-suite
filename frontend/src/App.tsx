@@ -264,7 +264,7 @@ export default function App() {
 
       {/* Navigation Tabs */}
       <nav className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-[1440px] gap-1 overflow-x-auto px-4">
+        <div className="no-scrollbar mx-auto flex max-w-[1440px] gap-1 overflow-x-auto px-4">
           {TABS.map(({ id, label, icon: Icon }) => {
             const active = activeTab === id;
             return (
@@ -272,7 +272,7 @@ export default function App() {
                 key={id}
                 type="button"
                 onClick={() => setActiveTab(id)}
-                className={`flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-semibold transition ${
+                className={`flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 py-2.5 text-xs font-semibold transition ${
                   active
                     ? 'border-navy-800 text-navy-900'
                     : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800'

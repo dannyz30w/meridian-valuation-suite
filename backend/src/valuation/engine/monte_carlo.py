@@ -47,6 +47,15 @@ def _pearson(xs: list[float], ys: list[float]) -> float:
     return num / denom
 
 
+def calibrate_default_mc_assumptions(dcf: DCFOutput) -> MonteCarloAssumptions:
+    """Calibrate Monte Carlo defaults, scaling EBIT margin sigma proportionally for thin-margin issuers."""
+    margins = [abs(m) for m in dcf.assumptions.ebit_margin]
+    avg_margin = (sum(margins) / len(margins)) if margins else 0.15
+    # ~12% relative EBIT margin volatility, bounded between 25 bps and 150 bps
+    ebit_margin_std = round(min(0.015, max(0.0025, 0.12 * avg_margin)), 4)
+    return MonteCarloAssumptions(ebit_margin_std=ebit_margin_std)
+
+
 def run_monte_carlo(
     dcf: DCFOutput,
     ev_bridge: EVBridge,
@@ -125,11 +134,11 @@ def run_monte_carlo(
         df_exit_tv = (1.0 + wacc_i) ** 5.0
         tv_pgm = (ufcf_5 * (1.0 + tg_i)) / (wacc_i - tg_i)
         ev_pgm = pv_ufcf_sum + tv_pgm / df_pgm_tv
-        px_pgm = (ev_pgm - net_debt) / shares
+        px_pgm = max(0.0, (ev_pgm - net_debt) / shares)
 
         tv_exit = ebitda_5 * em_i
         ev_exit = pv_ufcf_sum + tv_exit / df_exit_tv
-        px_exit = (ev_exit - net_debt) / shares
+        px_exit = max(0.0, (ev_exit - net_debt) / shares)
 
         if mc.valuation_basis == "perpetuity_growth":
             px = px_pgm
@@ -137,6 +146,7 @@ def run_monte_carlo(
             px = px_exit
         else:
             px = 0.5 * (px_pgm + px_exit)
+        px = max(0.0, px)
 
         if math.isfinite(px):
             prices.append(px)
@@ -171,7 +181,7 @@ def run_monte_carlo(
     lo_edge = _percentile_sorted(s_prices, 0.01)
     hi_edge = _percentile_sorted(s_prices, 0.99)
     if hi_edge - lo_edge <= 1e-6:
-        lo_edge = s_prices[0] - 1.0
+        lo_edge = max(0.0, s_prices[0] - 1.0)
         hi_edge = s_prices[-1] + 1.0
     width = (hi_edge - lo_edge) / num_bins
     counts = [0] * num_bins

@@ -569,7 +569,8 @@ def build_monte_carlo_sheet(
         row=note_r,
         column=1,
         value=(
-            "Note: Random draws are executed deterministically in the pure Python engine (no volatile Excel RAND() recalculation churn); "
+            "Note: Random draws are executed deterministically in the pure Python engine with a $0.00 limited-liability equity floor "
+            "and proportional EBIT Margin σ calibration for thin-margin issuers (no volatile Excel RAND() recalculation churn); "
             "Frequency %, Cumulative %, Driver Variance Share %, and vs. Market flags are live Excel formulas."
         ),
     )
