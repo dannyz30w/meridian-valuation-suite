@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "atlas-valuation-suite"
+version = "0.1.0"
+description = "Automated Institutional Valuation Suite — SEC EDGAR XBRL standardization, DCF, Comps, and auditable live-formula Excel export."
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.3.0",
+    "httpx>=0.27.0",
+    "yfinance>=0.2.40",
+    "openpyxl>=3.1.2",
+    "python-dotenv>=1.0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2.0",
+    "pytest-asyncio>=0.23.0",
+    "ruff>=0.5.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/valuation"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"
+markers = [
+    "integration: live SEC EDGAR and market data end-to-end tests",
+    "excel: openpyxl static formula and Windows Excel COM live recalculation tests",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
