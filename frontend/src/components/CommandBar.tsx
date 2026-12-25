@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Download, RefreshCw, Search, Building2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Download, Link2, RefreshCw, Search, Building2 } from 'lucide-react';
 
 interface CommandBarProps {
   activeTicker: string;
@@ -11,6 +11,7 @@ interface CommandBarProps {
   onSelectTicker: (ticker: string, forceRefresh?: boolean) => void;
   onToggleLeases: (val: boolean) => void;
   onToggleMidYear: (val: boolean) => void;
+  onCopyScenarioLink: () => void;
   onExport: () => void;
 }
 
@@ -26,9 +27,14 @@ export const CommandBar: React.FC<CommandBarProps> = ({
   onSelectTicker,
   onToggleLeases,
   onToggleMidYear,
+  onCopyScenarioLink,
   onExport,
 }) => {
   const [query, setQuery] = useState(activeTicker);
+
+  useEffect(() => {
+    setQuery(activeTicker);
+  }, [activeTicker]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,6 +129,17 @@ export const CommandBar: React.FC<CommandBarProps> = ({
             />
             <span>Mid-Year DCF</span>
           </label>
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={onCopyScenarioLink}
+            title="Copy shareable URL with current ticker & assumption overrides"
+            className="flex h-8 items-center gap-1 rounded border border-slate-600 bg-slate-800 px-2.5 text-xs font-medium text-blue-200 hover:bg-slate-700 hover:text-white disabled:opacity-60"
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Copy Link</span>
+          </button>
 
           <button
             type="button"

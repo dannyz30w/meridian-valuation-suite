@@ -1,17 +1,27 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Plus, X } from 'lucide-react';
 import { ValuationPackage } from '../types';
+import { CompsMode } from '../utils/urlScenario';
 import { fmtMult, fmtPct, fmtPrice, fmtUsdM } from '../utils/format';
 
 interface CompsTabProps {
   pkg: ValuationPackage;
+  compsMode: CompsMode;
+  onChangeCompsMode: (mode: CompsMode) => void;
   updatingPeers: boolean;
   onUpdatePeers: (peers: string[]) => void;
 }
 
-export const CompsTab: React.FC<CompsTabProps> = ({ pkg, updatingPeers, onUpdatePeers }) => {
+export const CompsTab: React.FC<CompsTabProps> = ({
+  pkg,
+  compsMode,
+  onChangeCompsMode,
+  updatingPeers,
+  onUpdatePeers,
+}) => {
   const { comps } = pkg;
   const [newPeer, setNewPeer] = useState('');
+  const showNtm = compsMode === 'ntm' && Boolean(comps.ntm);
 
   const addPeer = (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,10 +44,34 @@ export const CompsTab: React.FC<CompsTabProps> = ({ pkg, updatingPeers, onUpdate
 
   return (
     <div className="space-y-4">
-      {/* Peer Controls */}
+      {/* Peer Controls + LTM / NTM Toggle */}
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-xs font-semibold text-slate-700">Peer Group (SEC-Audited LTM):</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded bg-slate-100 p-0.5 ring-1 ring-slate-200">
+            <button
+              type="button"
+              onClick={() => onChangeCompsMode('ltm')}
+              className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
+                compsMode === 'ltm'
+                  ? 'bg-navy-800 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Trailing LTM (SEC Audited)
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeCompsMode('ntm')}
+              className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
+                compsMode === 'ntm'
+                  ? 'bg-sky-700 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Forward NTM (Consensus)
+            </button>
+          </div>
+          <span className="text-xs font-semibold text-slate-700">Peers:</span>
           {comps.peer_tickers.map((t) => (
             <span
               key={t}
@@ -73,6 +107,19 @@ export const CompsTab: React.FC<CompsTabProps> = ({ pkg, updatingPeers, onUpdate
         </form>
       </section>
 
+      {showNtm && comps.ntm && (
+        <div className="flex items-start gap-2 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2.5 text-xs text-sky-950">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
+          <div>
+            <span className="font-semibold">Consensus Estimates Disclosure: </span>
+            {comps.ntm.disclaimer}{' '}
+            <span className="font-mono text-[11px] text-sky-800">
+              ({comps.ntm.coverage_count}/{comps.peer_tickers.length} peers covered)
+            </span>
+          </div>
+        </div>
+      )}
+
       {comps.peer_warning && (
         <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
@@ -92,106 +139,216 @@ export const CompsTab: React.FC<CompsTabProps> = ({ pkg, updatingPeers, onUpdate
         </div>
       )}
 
-      {/* Multiples Table */}
-      <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 bg-navy-800 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-white">
-          Comparable Company Trading Multiples ($M, LTM)
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead className="border-b border-slate-200 bg-slate-100 text-slate-700">
-              <tr>
-                <th className="px-3 py-2 text-left font-semibold">Ticker</th>
-                <th className="px-3 py-2 text-left font-semibold">Company</th>
-                <th className="px-3 py-2 text-right font-semibold">Price</th>
-                <th className="px-3 py-2 text-right font-semibold">Mkt Cap</th>
-                <th className="px-3 py-2 text-right font-semibold">EV</th>
-                <th className="px-3 py-2 text-right font-semibold">LTM Rev</th>
-                <th className="px-3 py-2 text-right font-semibold">EBITDA Margin</th>
-                <th className="px-3 py-2 text-right font-semibold">EV/Rev</th>
-                <th className="px-3 py-2 text-right font-semibold">EV/EBITDA</th>
-                <th className="px-3 py-2 text-right font-semibold">EV/EBIT</th>
-                <th className="px-3 py-2 text-right font-semibold">P/E</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {comps.companies.map((c) => (
-                <tr key={c.ticker} className={c.is_target ? 'bg-blue-50/70 font-semibold text-navy-900' : 'hover:bg-slate-50'}>
-                  <td className="num px-3 py-2 font-bold">{c.ticker}</td>
-                  <td className="max-w-[210px] truncate px-3 py-2">
-                    {c.company_name}
-                    {c.is_target && (
-                      <span className="ml-1.5 rounded bg-navy-800 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
-                        Target
-                      </span>
-                    )}
-                  </td>
-                  <td className="num px-3 py-2 text-right">{fmtPrice(c.share_price)}</td>
-                  <td className="num px-3 py-2 text-right">{fmtUsdM(c.market_cap)}</td>
-                  <td className="num px-3 py-2 text-right">{fmtUsdM(c.enterprise_value)}</td>
-                  <td className="num px-3 py-2 text-right">{fmtUsdM(c.ltm_revenue)}</td>
-                  <td className="num px-3 py-2 text-right">{fmtPct(c.ebitda_margin, 1)}</td>
-                  <td className="num px-3 py-2 text-right">{fmtMult(c.ev_revenue)}</td>
-                  <td className="num px-3 py-2 text-right">{fmtMult(c.ev_ebitda)}</td>
-                  <td className="num px-3 py-2 text-right">{fmtMult(c.ev_ebit)}</td>
-                  <td className="num px-3 py-2 text-right">{fmtMult(c.pe)}</td>
-                </tr>
-              ))}
-              {statsRows.map((sr) => (
-                <tr
-                  key={sr.label}
-                  className={sr.bold ? 'border-t-2 border-navy-800 bg-slate-100 font-bold' : 'bg-slate-50/70'}
-                >
-                  <td colSpan={7} className="px-3 py-1.5 text-right text-slate-700">
-                    Peer {sr.label} (Excl. {pkg.ticker})
-                  </td>
-                  <td className="num px-3 py-1.5 text-right">{fmtMult(sr.getter(comps.summary_stats.ev_revenue))}</td>
-                  <td className="num px-3 py-1.5 text-right">{fmtMult(sr.getter(comps.summary_stats.ev_ebitda))}</td>
-                  <td className="num px-3 py-1.5 text-right">{fmtMult(sr.getter(comps.summary_stats.ev_ebit))}</td>
-                  <td className="num px-3 py-1.5 text-right">{fmtMult(sr.getter(comps.summary_stats.pe))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {showNtm && comps.ntm ? (
+        <>
+          {/* Forward NTM Multiples Table */}
+          <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-200 bg-sky-900 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-white">
+              Forward (NTM) Consensus Trading Multiples ($M — Yahoo Finance Estimates)
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="border-b border-slate-200 bg-slate-100 text-slate-700">
+                  <tr>
+                    <th className="px-3 py-2 text-left font-semibold">Ticker</th>
+                    <th className="px-3 py-2 text-left font-semibold">Company</th>
+                    <th className="px-3 py-2 text-right font-semibold">Price</th>
+                    <th className="px-3 py-2 text-right font-semibold">EV</th>
+                    <th className="px-3 py-2 text-right font-semibold">NTM Rev</th>
+                    <th className="px-3 py-2 text-right font-semibold">NTM EBITDA*</th>
+                    <th className="px-3 py-2 text-right font-semibold">Fwd EPS</th>
+                    <th className="px-3 py-2 text-right font-semibold">NTM EV/Rev</th>
+                    <th className="px-3 py-2 text-right font-semibold">NTM EV/EBITDA</th>
+                    <th className="px-3 py-2 text-right font-semibold">NTM P/E</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {comps.ntm.companies.map((c) => (
+                    <tr
+                      key={c.ticker}
+                      className={c.is_target ? 'bg-sky-50/80 font-semibold text-navy-900' : 'hover:bg-slate-50'}
+                    >
+                      <td className="num px-3 py-2 font-bold">{c.ticker}</td>
+                      <td className="max-w-[210px] truncate px-3 py-2">
+                        {c.company_name}
+                        {c.is_target && (
+                          <span className="ml-1.5 rounded bg-sky-800 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
+                            Target
+                          </span>
+                        )}
+                      </td>
+                      <td className="num px-3 py-2 text-right">{fmtPrice(c.share_price)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtUsdM(c.enterprise_value)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtUsdM(c.ntm_revenue)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtUsdM(c.ntm_ebitda)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtPrice(c.forward_eps)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtMult(c.ntm_ev_revenue)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtMult(c.ntm_ev_ebitda)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtMult(c.ntm_pe)}</td>
+                    </tr>
+                  ))}
+                  {statsRows.map((sr) => (
+                    <tr
+                      key={sr.label}
+                      className={sr.bold ? 'border-t-2 border-sky-900 bg-slate-100 font-bold' : 'bg-slate-50/70'}
+                    >
+                      <td colSpan={7} className="px-3 py-1.5 text-right text-slate-700">
+                        Peer {sr.label} (Excl. {pkg.ticker})
+                      </td>
+                      <td className="num px-3 py-1.5 text-right">{fmtMult(sr.getter(comps.ntm!.summary_stats.ev_revenue))}</td>
+                      <td className="num px-3 py-1.5 text-right">{fmtMult(sr.getter(comps.ntm!.summary_stats.ev_ebitda))}</td>
+                      <td className="num px-3 py-1.5 text-right">{fmtMult(sr.getter(comps.ntm!.summary_stats.pe))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="border-t border-slate-100 px-3 py-1.5 text-[10px] italic text-slate-500">
+              *Implied NTM EBITDA applies each company&apos;s SEC-audited LTM EBITDA margin to consensus NTM Revenue.
+            </div>
+          </section>
 
-      {/* Implied Valuation Table */}
-      <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 bg-slate-100 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-navy-900">
-          Implied {pkg.ticker} Share Price from Peer Multiples
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2 text-left font-semibold">Multiple</th>
-                <th className="px-4 py-2 text-right font-semibold">{pkg.ticker} LTM Metric</th>
-                <th className="px-4 py-2 text-right font-semibold">25th Mult</th>
-                <th className="px-4 py-2 text-right font-semibold">Median Mult</th>
-                <th className="px-4 py-2 text-right font-semibold">75th Mult</th>
-                <th className="px-4 py-2 text-right font-semibold">Implied Low</th>
-                <th className="px-4 py-2 text-right font-semibold">Implied Mid</th>
-                <th className="px-4 py-2 text-right font-semibold">Implied High</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {comps.implied_ranges.map((rng) => (
-                <tr key={rng.metric} className="hover:bg-slate-50">
-                  <td className="px-4 py-2 font-semibold">{rng.label}</td>
-                  <td className="num px-4 py-2 text-right">{fmtUsdM(rng.target_metric_value)}</td>
-                  <td className="num px-4 py-2 text-right">{fmtMult(rng.low_multiple)}</td>
-                  <td className="num px-4 py-2 text-right font-semibold">{fmtMult(rng.mid_multiple)}</td>
-                  <td className="num px-4 py-2 text-right">{fmtMult(rng.high_multiple)}</td>
-                  <td className="num px-4 py-2 text-right">{fmtPrice(rng.low_share_price)}</td>
-                  <td className="num px-4 py-2 text-right font-bold text-navy-900">{fmtPrice(rng.mid_share_price)}</td>
-                  <td className="num px-4 py-2 text-right">{fmtPrice(rng.high_share_price)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+          {/* NTM Implied Valuation Table */}
+          <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-200 bg-slate-100 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-navy-900">
+              Implied {pkg.ticker} Share Price from Forward NTM Peer Multiples
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                  <tr>
+                    <th className="px-4 py-2 text-left font-semibold">Multiple</th>
+                    <th className="px-4 py-2 text-right font-semibold">{pkg.ticker} NTM Metric ($M)</th>
+                    <th className="px-4 py-2 text-right font-semibold">25th Mult</th>
+                    <th className="px-4 py-2 text-right font-semibold">Median Mult</th>
+                    <th className="px-4 py-2 text-right font-semibold">75th Mult</th>
+                    <th className="px-4 py-2 text-right font-semibold">Implied Low</th>
+                    <th className="px-4 py-2 text-right font-semibold">Implied Mid</th>
+                    <th className="px-4 py-2 text-right font-semibold">Implied High</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {comps.ntm.implied_ranges.map((rng) => (
+                    <tr key={rng.metric} className="hover:bg-slate-50">
+                      <td className="px-4 py-2 font-semibold">{rng.label}</td>
+                      <td className="num px-4 py-2 text-right">{fmtUsdM(rng.target_metric_value)}</td>
+                      <td className="num px-4 py-2 text-right">{fmtMult(rng.low_multiple)}</td>
+                      <td className="num px-4 py-2 text-right font-semibold">{fmtMult(rng.mid_multiple)}</td>
+                      <td className="num px-4 py-2 text-right">{fmtMult(rng.high_multiple)}</td>
+                      <td className="num px-4 py-2 text-right">{fmtPrice(rng.low_share_price)}</td>
+                      <td className="num px-4 py-2 text-right font-bold text-navy-900">{fmtPrice(rng.mid_share_price)}</td>
+                      <td className="num px-4 py-2 text-right">{fmtPrice(rng.high_share_price)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      ) : (
+        <>
+          {/* Multiples Table (Trailing LTM SEC-Audited) */}
+          <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-200 bg-navy-800 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-white">
+              Comparable Company Trading Multiples ($M, LTM)
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="border-b border-slate-200 bg-slate-100 text-slate-700">
+                  <tr>
+                    <th className="px-3 py-2 text-left font-semibold">Ticker</th>
+                    <th className="px-3 py-2 text-left font-semibold">Company</th>
+                    <th className="px-3 py-2 text-right font-semibold">Price</th>
+                    <th className="px-3 py-2 text-right font-semibold">Mkt Cap</th>
+                    <th className="px-3 py-2 text-right font-semibold">EV</th>
+                    <th className="px-3 py-2 text-right font-semibold">LTM Rev</th>
+                    <th className="px-3 py-2 text-right font-semibold">EBITDA Margin</th>
+                    <th className="px-3 py-2 text-right font-semibold">EV/Rev</th>
+                    <th className="px-3 py-2 text-right font-semibold">EV/EBITDA</th>
+                    <th className="px-3 py-2 text-right font-semibold">EV/EBIT</th>
+                    <th className="px-3 py-2 text-right font-semibold">P/E</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {comps.companies.map((c) => (
+                    <tr key={c.ticker} className={c.is_target ? 'bg-blue-50/70 font-semibold text-navy-900' : 'hover:bg-slate-50'}>
+                      <td className="num px-3 py-2 font-bold">{c.ticker}</td>
+                      <td className="max-w-[210px] truncate px-3 py-2">
+                        {c.company_name}
+                        {c.is_target && (
+                          <span className="ml-1.5 rounded bg-navy-800 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
+                            Target
+                          </span>
+                        )}
+                      </td>
+                      <td className="num px-3 py-2 text-right">{fmtPrice(c.share_price)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtUsdM(c.market_cap)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtUsdM(c.enterprise_value)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtUsdM(c.ltm_revenue)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtPct(c.ebitda_margin, 1)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtMult(c.ev_revenue)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtMult(c.ev_ebitda)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtMult(c.ev_ebit)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtMult(c.pe)}</td>
+                    </tr>
+                  ))}
+                  {statsRows.map((sr) => (
+                    <tr
+                      key={sr.label}
+                      className={sr.bold ? 'border-t-2 border-navy-800 bg-slate-100 font-bold' : 'bg-slate-50/70'}
+                    >
+                      <td colSpan={7} className="px-3 py-1.5 text-right text-slate-700">
+                        Peer {sr.label} (Excl. {pkg.ticker})
+                      </td>
+                      <td className="num px-3 py-1.5 text-right">{fmtMult(sr.getter(comps.summary_stats.ev_revenue))}</td>
+                      <td className="num px-3 py-1.5 text-right">{fmtMult(sr.getter(comps.summary_stats.ev_ebitda))}</td>
+                      <td className="num px-3 py-1.5 text-right">{fmtMult(sr.getter(comps.summary_stats.ev_ebit))}</td>
+                      <td className="num px-3 py-1.5 text-right">{fmtMult(sr.getter(comps.summary_stats.pe))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {/* Implied Valuation Table */}
+          <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-200 bg-slate-100 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-navy-900">
+              Implied {pkg.ticker} Share Price from Peer Multiples
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                  <tr>
+                    <th className="px-4 py-2 text-left font-semibold">Multiple</th>
+                    <th className="px-4 py-2 text-right font-semibold">{pkg.ticker} LTM Metric</th>
+                    <th className="px-4 py-2 text-right font-semibold">25th Mult</th>
+                    <th className="px-4 py-2 text-right font-semibold">Median Mult</th>
+                    <th className="px-4 py-2 text-right font-semibold">75th Mult</th>
+                    <th className="px-4 py-2 text-right font-semibold">Implied Low</th>
+                    <th className="px-4 py-2 text-right font-semibold">Implied Mid</th>
+                    <th className="px-4 py-2 text-right font-semibold">Implied High</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {comps.implied_ranges.map((rng) => (
+                    <tr key={rng.metric} className="hover:bg-slate-50">
+                      <td className="px-4 py-2 font-semibold">{rng.label}</td>
+                      <td className="num px-4 py-2 text-right">{fmtUsdM(rng.target_metric_value)}</td>
+                      <td className="num px-4 py-2 text-right">{fmtMult(rng.low_multiple)}</td>
+                      <td className="num px-4 py-2 text-right font-semibold">{fmtMult(rng.mid_multiple)}</td>
+                      <td className="num px-4 py-2 text-right">{fmtMult(rng.high_multiple)}</td>
+                      <td className="num px-4 py-2 text-right">{fmtPrice(rng.low_share_price)}</td>
+                      <td className="num px-4 py-2 text-right font-bold text-navy-900">{fmtPrice(rng.mid_share_price)}</td>
+                      <td className="num px-4 py-2 text-right">{fmtPrice(rng.high_share_price)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 };

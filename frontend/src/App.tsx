@@ -32,12 +32,17 @@ import {
   DCFAssumptions,
   LBOAssumptions,
   MonteCarloAssumptions,
+  ScenarioCaseId,
   ValuationPackage,
 } from './types';
+import {
+  buildScenarioUrl,
+  CompsMode,
+  parseScenarioFromUrl,
+  ValidTabId,
+} from './utils/urlScenario';
 
-type TabId = 'overview' | 'dcf' | 'financials' | 'comps' | 'lbo' | 'montecarlo' | 'audit';
-
-const TABS: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+const TABS: { id: ValidTabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Overview & Football Field', icon: BarChart3 },
   { id: 'dcf', label: 'DCF & WACC Workbench', icon: Calculator },
   { id: 'financials', label: '3-Statement Financials', icon: FileSpreadsheet },
@@ -47,13 +52,31 @@ const TABS: { id: TabId; label: string; icon: React.ComponentType<{ className?: 
   { id: 'audit', label: 'Audit Log & Provenance', icon: ShieldCheck },
 ];
 
+function extractCases(data: ValuationPackage): Record<ScenarioCaseId, DCFAssumptions> {
+  const map: Record<ScenarioCaseId, DCFAssumptions> = {
+    bear: data.dcf.assumptions,
+    base: data.dcf.assumptions,
+    bull: data.dcf.assumptions,
+  };
+  for (const s of data.scenarios || []) {
+    if (s.case === 'bear' || s.case === 'base' || s.case === 'bull') {
+      map[s.case] = s.assumptions;
+    }
+  }
+  return map;
+}
+
 export default function App() {
   const [ticker, setTicker] = useState('AAPL');
   const [pkg, setPkg] = useState<ValuationPackage | null>(null);
   const [assumptions, setAssumptions] = useState<DCFAssumptions | null>(null);
+  const [baseAssumptions, setBaseAssumptions] = useState<DCFAssumptions | null>(null);
+  const [savedCases, setSavedCases] = useState<Record<ScenarioCaseId, DCFAssumptions> | null>(null);
+  const [activeCase, setActiveCase] = useState<ScenarioCaseId>('base');
+  const [compsMode, setCompsMode] = useState<CompsMode>('ltm');
   const [lboAssumptions, setLboAssumptions] = useState<LBOAssumptions | null>(null);
   const [mcAssumptions, setMcAssumptions] = useState<MonteCarloAssumptions | null>(null);
-  const [activeTab, setActiveTab] = useState<TabId>('overview');
+  const [activeTab, setActiveTab] = useState<ValidTabId>('overview');
   const [loading, setLoading] = useState(false);
   const [updatingPeers, setUpdatingPeers] = useState(false);
   const [runningMc, setRunningMc] = useState(false);
@@ -68,12 +91,18 @@ export default function App() {
     data: CellValue;
   } | null>(null);
 
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 4000);
+  }, []);
+
   const loadTicker = useCallback(
     async (
       targetTicker: string,
       forceRefresh = false,
       leases = false,
-      midYear = true
+      midYear = true,
+      clearUrl = true
     ) => {
       setLoading(true);
       setError(null);
@@ -88,8 +117,15 @@ export default function App() {
         setTicker(data.ticker);
         setPkg(data);
         setAssumptions(data.dcf.assumptions);
+        setBaseAssumptions(data.dcf.assumptions);
+        setSavedCases(extractCases(data));
+        setActiveCase('base');
+        setCompsMode('ltm');
         setLboAssumptions(data.lbo.assumptions);
         setMcAssumptions(data.monte_carlo.assumptions);
+        if (clearUrl) {
+          window.history.replaceState(null, '', `${window.location.pathname}?ticker=${encodeURIComponent(data.ticker)}`);
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       } finally {
@@ -99,29 +135,135 @@ export default function App() {
     []
   );
 
+  // Initial mount: hydrate directly from shareable URL overrides when present
   useEffect(() => {
-    loadTicker('AAPL', false, false, true);
-  }, [loadTicker]);
+    const parsed = parseScenarioFromUrl(window.location.search);
+    if (parsed.tab) setActiveTab(parsed.tab);
+    if (parsed.compsMode) setCompsMode(parsed.compsMode);
+
+    const initTicker = parsed.ticker || 'AAPL';
+    const initLeases = parsed.leases ?? false;
+    const initMidYear = parsed.midYear ?? true;
+
+    if (!parsed.hasOverrides) {
+      loadTicker(initTicker, false, initLeases, initMidYear, false);
+      return;
+    }
+
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const basePkg = await analyzeTicker(initTicker, {
+          forceRefresh: false,
+          includeOperatingLeases: initLeases,
+          midYearConvention: initMidYear,
+        });
+        const mergedBase: DCFAssumptions = {
+          ...basePkg.dcf.default_assumptions,
+          ...parsed.dcfOverrides,
+        };
+        const mergedLbo: LBOAssumptions = {
+          ...basePkg.lbo.default_assumptions,
+          ...parsed.lboOverrides,
+        };
+        const targetPeers = parsed.peers ?? basePkg.comps.peer_tickers;
+        const targetCase: ScenarioCaseId = parsed.activeCase ?? 'base';
+
+        let updated = await recalculateDcf(
+          basePkg.ticker,
+          mergedBase,
+          targetPeers,
+          mergedLbo,
+          undefined,
+          targetCase,
+          mergedBase
+        );
+        const cases = extractCases(updated);
+
+        if (targetCase !== 'base') {
+          updated = await recalculateDcf(
+            basePkg.ticker,
+            cases[targetCase],
+            targetPeers,
+            mergedLbo,
+            undefined,
+            targetCase,
+            mergedBase
+          );
+        }
+
+        setTicker(updated.ticker);
+        setPkg(updated);
+        setAssumptions(updated.dcf.assumptions);
+        setBaseAssumptions(mergedBase);
+        setSavedCases(extractCases(updated));
+        setActiveCase(targetCase);
+        setLboAssumptions(updated.lbo.assumptions);
+        setMcAssumptions(updated.monte_carlo.assumptions);
+        showToast(`Loaded shared scenario for ${updated.ticker} from URL`);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [loadTicker, showToast]);
 
   const handleUpdateAssumptions = useCallback(
     async (next: DCFAssumptions) => {
       setAssumptions(next);
       setRecalcError(null);
       if (!pkg) return;
+      const nextBase = activeCase === 'base' ? next : (baseAssumptions ?? next);
+      if (activeCase === 'base') setBaseAssumptions(next);
       try {
         const updated = await recalculateDcf(
           pkg.ticker,
           next,
           pkg.comps.peer_tickers,
           lboAssumptions ?? undefined,
-          mcAssumptions ?? undefined
+          mcAssumptions ?? undefined,
+          activeCase,
+          nextBase
+        );
+        setPkg(updated);
+        if (activeCase === 'base') {
+          setSavedCases(extractCases(updated));
+        } else {
+          setSavedCases((prev) => ({ ...(prev ?? extractCases(updated)), [activeCase]: next }));
+        }
+      } catch (err) {
+        setRecalcError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [pkg, activeCase, baseAssumptions, lboAssumptions, mcAssumptions]
+  );
+
+  const handleSelectScenario = useCallback(
+    async (targetCase: ScenarioCaseId) => {
+      if (!pkg || !baseAssumptions) return;
+      const casesMap = savedCases ?? extractCases(pkg);
+      const targetAssumptions = casesMap[targetCase] ?? pkg.dcf.assumptions;
+      setActiveCase(targetCase);
+      setAssumptions(targetAssumptions);
+      setRecalcError(null);
+      try {
+        const updated = await recalculateDcf(
+          pkg.ticker,
+          targetAssumptions,
+          pkg.comps.peer_tickers,
+          lboAssumptions ?? undefined,
+          mcAssumptions ?? undefined,
+          targetCase,
+          baseAssumptions
         );
         setPkg(updated);
       } catch (err) {
         setRecalcError(err instanceof Error ? err.message : String(err));
       }
     },
-    [pkg, lboAssumptions, mcAssumptions]
+    [pkg, baseAssumptions, savedCases, lboAssumptions, mcAssumptions]
   );
 
   const handleUpdateLboAssumptions = useCallback(
@@ -135,14 +277,16 @@ export default function App() {
           assumptions,
           next,
           pkg.comps.peer_tickers,
-          mcAssumptions ?? undefined
+          mcAssumptions ?? undefined,
+          activeCase,
+          baseAssumptions ?? undefined
         );
         setPkg(updated);
       } catch (err) {
         setLboError(err instanceof Error ? err.message : String(err));
       }
     },
-    [pkg, assumptions, mcAssumptions]
+    [pkg, assumptions, mcAssumptions, activeCase, baseAssumptions]
   );
 
   const handleRunMonteCarlo = useCallback(
@@ -157,7 +301,9 @@ export default function App() {
           assumptions,
           target,
           lboAssumptions ?? undefined,
-          pkg.comps.peer_tickers
+          pkg.comps.peer_tickers,
+          activeCase,
+          baseAssumptions ?? undefined
         );
         setPkg(updated);
         setMcAssumptions(updated.monte_carlo.assumptions);
@@ -167,7 +313,7 @@ export default function App() {
         setRunningMc(false);
       }
     },
-    [pkg, assumptions, lboAssumptions, mcAssumptions]
+    [pkg, assumptions, lboAssumptions, mcAssumptions, activeCase, baseAssumptions]
   );
 
   const handleToggleLeases = (val: boolean) => {
@@ -180,9 +326,28 @@ export default function App() {
     handleUpdateAssumptions({ ...assumptions, mid_year_convention: val });
   };
 
-  const handleResetDefaults = () => {
+  const handleResetDefaults = async () => {
     if (!pkg) return;
-    handleUpdateAssumptions(pkg.dcf.default_assumptions);
+    const def = pkg.dcf.default_assumptions;
+    setActiveCase('base');
+    setAssumptions(def);
+    setBaseAssumptions(def);
+    setRecalcError(null);
+    try {
+      const updated = await recalculateDcf(
+        pkg.ticker,
+        def,
+        pkg.comps.peer_tickers,
+        lboAssumptions ?? undefined,
+        mcAssumptions ?? undefined,
+        'base',
+        def
+      );
+      setPkg(updated);
+      setSavedCases(extractCases(updated));
+    } catch (err) {
+      setRecalcError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleResetLboDefaults = () => {
@@ -200,7 +365,9 @@ export default function App() {
         nextPeers,
         assumptions,
         lboAssumptions ?? undefined,
-        mcAssumptions ?? undefined
+        mcAssumptions ?? undefined,
+        activeCase,
+        baseAssumptions ?? undefined
       );
       setPkg(updated);
     } catch (err) {
@@ -208,6 +375,34 @@ export default function App() {
     } finally {
       setUpdatingPeers(false);
     }
+  };
+
+  const handleCopyScenarioLink = async () => {
+    if (!pkg || !assumptions || !lboAssumptions) return;
+    const shareAssumptions = activeCase === 'base' ? assumptions : (baseAssumptions ?? assumptions);
+    const url = buildScenarioUrl({
+      ticker: pkg.ticker,
+      tab: activeTab,
+      activeCase,
+      compsMode,
+      peers: pkg.comps.peer_tickers,
+      assumptions: shareAssumptions,
+      defaultAssumptions: pkg.dcf.default_assumptions,
+      lboAssumptions,
+      defaultLboAssumptions: pkg.lbo.default_assumptions,
+    });
+    window.history.replaceState(null, '', url);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    showToast('Copied shareable scenario link to clipboard');
   };
 
   const handleExport = async () => {
@@ -220,10 +415,11 @@ export default function App() {
         assumptions,
         pkg.comps.peer_tickers,
         lboAssumptions ?? undefined,
-        mcAssumptions ?? undefined
+        mcAssumptions ?? undefined,
+        activeCase,
+        baseAssumptions ?? undefined
       );
-      setToast(`Exported 7-tab live-formula workbook: ${filename}`);
-      setTimeout(() => setToast(null), 4000);
+      showToast(`Exported 7-tab live-formula workbook: ${filename}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -245,11 +441,13 @@ export default function App() {
             t,
             force,
             assumptions?.include_operating_leases ?? false,
-            assumptions?.mid_year_convention ?? true
+            assumptions?.mid_year_convention ?? true,
+            true
           )
         }
         onToggleLeases={handleToggleLeases}
         onToggleMidYear={handleToggleMidYear}
+        onCopyScenarioLink={handleCopyScenarioLink}
         onExport={handleExport}
       />
 
@@ -306,11 +504,19 @@ export default function App() {
           </div>
         ) : pkg && assumptions && lboAssumptions && mcAssumptions ? (
           <>
-            {activeTab === 'overview' && <OverviewTab pkg={pkg} />}
+            {activeTab === 'overview' && (
+              <OverviewTab
+                pkg={pkg}
+                activeCase={activeCase}
+                onSelectScenario={handleSelectScenario}
+              />
+            )}
             {activeTab === 'dcf' && (
               <DcfWorkbenchTab
                 pkg={pkg}
                 assumptions={assumptions}
+                activeCase={activeCase}
+                onSelectScenario={handleSelectScenario}
                 onUpdateAssumptions={handleUpdateAssumptions}
                 onResetDefaults={handleResetDefaults}
                 recalcError={recalcError}
@@ -327,6 +533,8 @@ export default function App() {
             {activeTab === 'comps' && (
               <CompsTab
                 pkg={pkg}
+                compsMode={compsMode}
+                onChangeCompsMode={setCompsMode}
                 updatingPeers={updatingPeers}
                 onUpdatePeers={handleUpdatePeers}
               />

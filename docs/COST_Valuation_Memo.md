@@ -2,7 +2,8 @@
 
 **Date:** December 25, 2026 &nbsp;|&nbsp; **Ticker / CIK:** `COST` (`0000909832`) &nbsp;|&nbsp; **LTM Period End:** November 22, 2026 (`10-K + 10-Q` Stitched)  
 **Current Share Price:** `$1,051.81` &nbsp;|&nbsp; **Market Cap:** `$467.2B` (`444.2M` dil. shares) &nbsp;|&nbsp; **Enterprise Value:** `$450.2B` (`Excl. Leases`)  
-**Prepared With:** [Meridian Valuation Suite](https://meridian-valuation.vercel.app) &nbsp;|&nbsp; **Auditable Workbook:** [`samples/COST_Meridian_Valuation.xlsx`](../samples/COST_Meridian_Valuation.xlsx)
+**Prepared With:** [Meridian Valuation Suite](https://meridian-valuation.vercel.app) &nbsp;|&nbsp; **Auditable Workbook:** [`samples/COST_Meridian_Valuation.xlsx`](../samples/COST_Meridian_Valuation.xlsx)  
+**Interactive Model:** [Launch This Exact Analyst-Adjusted Case Live in Meridian →](https://meridian-valuation.vercel.app/?ticker=COST&peers=WMT,BJ,HD&rg=7.5,7.0,6.5,6.0,5.5&em=4.00,4.05,4.10,4.15,4.20&beta=0.78&tg=3.00&exit=22.0&lbo_exit=22.0)
 
 ---
 
@@ -22,6 +23,8 @@ Costco is one of the highest-quality compounding businesses in global retail: `9
 | **EBITDA (`GAAP EBIT + D&A`)** | **`$14,880.0`** | **`4.78%`** | **`30.3x` EV/EBITDA** | Less: Cash & ST Marketable Sec. | `($23,198.0)` |
 | CapEx (Warehouse Expansion) | `$7,089.0` | `2.27%` | — | **Enterprise Value** | **`$450,151.8`** |
 | Operating NWC *(Non-Cash CA − Non-Debt CL)* | `($31,441.0)` | `-10.09%` | — | Balance Sheet Check (`A − L&E`) | `$0.0` |
+
+**Capital Efficiency & Cash Conversion:** LTM **ROIC `133.9%`** (`$9,144.1M` NOPAT / `$6,829.0M` net invested capital — elevated due to net cash and `-$31.4B` negative operating working capital), **`+125.0%` ROIC − WACC spread** vs. `8.87%` WACC, **`97.2%` LTM FCF / Net Income conversion**, and **`53.4%` Yr 1 UFCF / EBITDA** conversion.
 
 ---
 

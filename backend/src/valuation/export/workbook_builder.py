@@ -1066,6 +1066,227 @@ def _build_dcf_sheet(ws: Worksheet, pkg: ValuationPackage, reg: CellRegistry) ->
         prefix="exit",
     )
 
+    # ==================== SECTION 5: LIVE BEAR / BASE / BULL SCENARIO ENGINE ====================
+    if pkg.scenarios:
+        write_section_header(ws, r, 7, "SCENARIO ANALYSIS ENGINE — BEAR / BASE / BULL (LIVE CAPM & 5-YEAR DCF)")
+        r += 1
+        nd_expr_s = f"({reg.ref('dcf.debt_used', abs_col=True, abs_row=True)}+{pref_x}+{mi_x}-{cash_x})"
+        sh_abs_s = reg.ref("dcf.shares", abs_col=True, abs_row=True)
+        we_abs = reg.ref("dcf.we", abs_col=True, abs_row=True)
+        rf_abs = reg.ref("dcf.rf", abs_col=True, abs_row=True)
+        erp_abs = reg.ref("dcf.erp", abs_col=True, abs_row=True)
+        kd_abs = reg.ref("dcf.kd_after", abs_col=True, abs_row=True)
+        tax_abs = reg.ref("dcf.tax_rate", abs_col=True, abs_row=True)
+        da_abs = reg.ref("dcf.da_pct", abs_col=True, abs_row=True)
+        cx_abs = reg.ref("dcf.capex_pct", abs_col=True, abs_row=True)
+        nwc_abs = reg.ref("dcf.nwc_pct", abs_col=True, abs_row=True)
+        rev0_abs = reg.ref("dcf.rev.base", abs_col=True, abs_row=True)
+        nwc0_abs = reg.ref("dcf.nwc.base", abs_col=True, abs_row=True)
+        beta_abs = reg.ref("dcf.beta", abs_col=True, abs_row=True)
+        tg_abs = reg.ref("dcf.terminal_g", abs_col=True, abs_row=True)
+        xm_abs = reg.ref("dcf.exit_mult", abs_col=True, abs_row=True)
+        active_sc = pkg.active_scenario if pkg.active_scenario in ("bear", "base", "bull") else "base"
+
+        for sc in pkg.scenarios:
+            cid = sc.case
+            is_active = cid == active_sc
+
+            sub = ws.cell(row=r, column=1, value=f"{sc.label.upper()}" + (" (ACTIVE MAIN DCF LINK)" if is_active else " (LIVE SCENARIO MODEL)"))
+            sub.font = FONT_HEADER
+            sub.fill = FILL_HEADER
+            sub.border = BORDER_HEADER
+            sub.alignment = ALIGN_LEFT
+            ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=7)
+            for cc in range(1, 8):
+                ws.cell(row=r, column=cc).fill = FILL_HEADER
+                ws.cell(row=r, column=cc).border = BORDER_HEADER
+            ws.row_dimensions[r].height = 17
+            r += 1
+
+            if is_active:
+                # Link summary outputs directly to main DCF & WACC block
+                summary_cols = [
+                    ("WACC", f'={reg.ref("dcf.wacc")}', FMT_PCT2, "wacc"),
+                    ("Yr 5 Rev ($M)", f'={reg.ref("dcf.rev.y5")}', FMT_USD_M, "yr5_rev"),
+                    ("Yr 5 EBITDA ($M)", f'={reg.ref("dcf.ebitda.y5")}', FMT_USD_M, "yr5_ebitda"),
+                    ("PGM Price ($)", f'={reg.ref("dcf.pgm.price")}', FMT_PRICE, "pgm_price"),
+                    ("Exit Price ($)", f'={reg.ref("dcf.exit.price")}', FMT_PRICE, "exit_price"),
+                    ("Blended Price ($)", f'=({reg.ref("dcf.pgm.price")}+{reg.ref("dcf.exit.price")})/2', FMT_PRICE, "blended"),
+                ]
+                ws.cell(row=r, column=1, value="Summary Metric").font = FONT_LABEL_BOLD
+                ws.cell(row=r, column=1).border = BORDER_DATA
+                for ci, (hl, _, _, _) in enumerate(summary_cols, start=2):
+                    hc = ws.cell(row=r, column=ci, value=hl)
+                    hc.font = FONT_LABEL_BOLD
+                    hc.alignment = ALIGN_RIGHT
+                    hc.border = BORDER_DATA
+                ws.row_dimensions[r].height = 15.5
+                r += 1
+                ws.cell(row=r, column=1, value=sc.label).font = FONT_LABEL_BOLD
+                ws.cell(row=r, column=1).border = BORDER_SUBTOTAL
+                ws.cell(row=r, column=1).fill = FILL_SUBTOTAL
+                for ci, (_, fml, fmt, k_suf) in enumerate(summary_cols, start=2):
+                    _set_formula(ws, reg, r, ci, fml, fmt, is_link=False, bold=(k_suf == "blended"), key=f"dcf.scen.{cid}.{k_suf}", border=BORDER_SUBTOTAL, fill=FILL_SUBTOTAL)
+                ws.row_dimensions[r].height = 16.5
+                r += 2
+                continue
+
+            # Non-active scenario: write live inputs + compact 5Y schedule + exact valuation formulas
+            use_deltas = (active_sc == "base")
+            if use_deltas:
+                hdr_labels = ["Deltas vs. Base", "Rev Δ", "EBIT Mgn Δ", "Beta Δ", "Term. g Δ", "Exit Mult Δ", "—"]
+                for ci, hl in enumerate(hdr_labels, start=1):
+                    hc = ws.cell(row=r, column=ci, value=hl)
+                    hc.font = FONT_LABEL_BOLD
+                    hc.alignment = ALIGN_LEFT if ci == 1 else ALIGN_RIGHT
+                    hc.border = BORDER_DATA
+                ws.row_dimensions[r].height = 15.5
+                r += 1
+                ws.cell(row=r, column=1, value=f"{sc.label} Inputs").font = FONT_LABEL_ITALIC
+                ws.cell(row=r, column=1).border = BORDER_DATA
+                _set_input(ws, reg, r, 2, sc.rev_growth_delta, FMT_PCT2, highlight_bg=True, key=f"dcf.scen.{cid}.d_rg")
+                _set_input(ws, reg, r, 3, sc.ebit_margin_delta, FMT_PCT2, highlight_bg=True, key=f"dcf.scen.{cid}.d_em")
+                _set_input(ws, reg, r, 4, sc.beta_delta, FMT_DEC2, highlight_bg=True, key=f"dcf.scen.{cid}.d_beta")
+                _set_input(ws, reg, r, 5, sc.terminal_g_delta, FMT_PCT2, highlight_bg=True, key=f"dcf.scen.{cid}.d_tg")
+                _set_input(ws, reg, r, 6, sc.exit_multiple_delta, FMT_MULT, highlight_bg=True, key=f"dcf.scen.{cid}.d_xm")
+                ws.cell(row=r, column=7, value="").border = BORDER_DATA
+                ws.row_dimensions[r].height = 15.5
+                r += 1
+
+                beta_f = f"=MAX(0.3,{beta_abs}+{reg.ref(f'dcf.scen.{cid}.d_beta')})"
+                _set_formula(ws, reg, r, 2, beta_f, FMT_DEC3, key=f"dcf.scen.{cid}.beta")
+                ke_f = f"={rf_abs}+{reg.ref(f'dcf.scen.{cid}.beta')}*{erp_abs}"
+                _set_formula(ws, reg, r, 3, ke_f, FMT_PCT2, key=f"dcf.scen.{cid}.ke")
+                wacc_f = f"=({we_abs}*{reg.ref(f'dcf.scen.{cid}.ke')})+((1-{we_abs})*{kd_abs})"
+                _set_formula(ws, reg, r, 4, wacc_f, FMT_PCT2, bold=True, key=f"dcf.scen.{cid}.wacc")
+                tg_f = f"=MIN({reg.ref(f'dcf.scen.{cid}.wacc')}-0.01,MAX(0.005,{tg_abs}+{reg.ref(f'dcf.scen.{cid}.d_tg')}))"
+                _set_formula(ws, reg, r, 5, tg_f, FMT_PCT2, key=f"dcf.scen.{cid}.tg")
+                xm_f = f"=MAX(3,{xm_abs}+{reg.ref(f'dcf.scen.{cid}.d_xm')})"
+                _set_formula(ws, reg, r, 6, xm_f, FMT_MULT, key=f"dcf.scen.{cid}.xm")
+                lbl_c = ws.cell(row=r, column=1, value="β / Ke / WACC / g / Mult")
+                lbl_c.font = FONT_LABEL_ITALIC
+                lbl_c.border = BORDER_DATA
+                ws.cell(row=r, column=7, value="").border = BORDER_DATA
+                ws.row_dimensions[r].height = 15.5
+                r += 1
+            else:
+                # Active scenario is Bear or Bull -> store explicit blue assumptions for this non-active case
+                for ci, hl in enumerate(["Explicit Inputs", "Beta", "Term. g", "Exit Mult", "—", "—", "—"], start=1):
+                    hc = ws.cell(row=r, column=ci, value=hl)
+                    hc.font = FONT_LABEL_BOLD
+                    hc.alignment = ALIGN_LEFT if ci == 1 else ALIGN_RIGHT
+                    hc.border = BORDER_DATA
+                r += 1
+                ws.cell(row=r, column=1, value=f"{sc.label} Inputs").font = FONT_LABEL_ITALIC
+                ws.cell(row=r, column=1).border = BORDER_DATA
+                _set_input(ws, reg, r, 2, sc.assumptions.beta, FMT_DEC3, highlight_bg=True, key=f"dcf.scen.{cid}.beta")
+                _set_input(ws, reg, r, 3, sc.assumptions.terminal_growth_rate, FMT_PCT2, highlight_bg=True, key=f"dcf.scen.{cid}.tg")
+                _set_input(ws, reg, r, 4, sc.assumptions.exit_ebitda_multiple, FMT_MULT, highlight_bg=True, key=f"dcf.scen.{cid}.xm")
+                ke_f = f"={rf_abs}+{reg.ref(f'dcf.scen.{cid}.beta')}*{erp_abs}"
+                _set_formula(ws, reg, r, 5, ke_f, FMT_PCT2, key=f"dcf.scen.{cid}.ke")
+                wacc_f = f"=({we_abs}*{reg.ref(f'dcf.scen.{cid}.ke')})+((1-{we_abs})*{kd_abs})"
+                _set_formula(ws, reg, r, 6, wacc_f, FMT_PCT2, bold=True, key=f"dcf.scen.{cid}.wacc")
+                ws.cell(row=r, column=7, value="").border = BORDER_DATA
+                r += 1
+
+                ws.cell(row=r, column=1, value="Rev Growth Y1–Y5").font = FONT_LABEL_ITALIC
+                ws.cell(row=r, column=1).border = BORDER_DATA
+                ws.cell(row=r, column=2, value="—").alignment = ALIGN_CENTER
+                ws.cell(row=r, column=2).border = BORDER_DATA
+                for i in range(5):
+                    _set_input(ws, reg, r, 3 + i, sc.assumptions.revenue_growth[i], FMT_PCT2, highlight_bg=True, key=f"dcf.scen.{cid}.rg.y{i+1}")
+                r += 1
+                ws.cell(row=r, column=1, value="EBIT Margin Y1–Y5").font = FONT_LABEL_ITALIC
+                ws.cell(row=r, column=1).border = BORDER_DATA
+                ws.cell(row=r, column=2, value="—").alignment = ALIGN_CENTER
+                ws.cell(row=r, column=2).border = BORDER_DATA
+                for i in range(5):
+                    _set_input(ws, reg, r, 3 + i, sc.assumptions.ebit_margin[i], FMT_PCT2, highlight_bg=True, key=f"dcf.scen.{cid}.em.y{i+1}")
+                r += 1
+
+            # Compact 4-row × 5-year live projection block
+            sc_wacc_ref = reg.ref(f"dcf.scen.{cid}.wacc", abs_col=True, abs_row=True)
+            sc_tg_ref = reg.ref(f"dcf.scen.{cid}.tg", abs_col=True, abs_row=True)
+            sc_xm_ref = reg.ref(f"dcf.scen.{cid}.xm", abs_col=True, abs_row=True)
+
+            # Row 1: Revenue
+            ws.cell(row=r, column=1, value="Revenue ($M)").font = FONT_LABEL
+            ws.cell(row=r, column=1).border = BORDER_DATA
+            ws.cell(row=r, column=2, value="").border = BORDER_DATA
+            for i in range(5):
+                yr = i + 1
+                prev_r = rev0_abs if i == 0 else reg.ref(f"dcf.scen.{cid}.rev.y{i}")
+                if use_deltas:
+                    g_expr = f"MIN(0.6,MAX(-0.35,{reg.ref(f'dcf.rg.y{yr}', abs_col=True, abs_row=True)}+{reg.ref(f'dcf.scen.{cid}.d_rg', abs_col=True, abs_row=True)}))"
+                else:
+                    g_expr = reg.ref(f"dcf.scen.{cid}.rg.y{yr}")
+                _set_formula(ws, reg, r, 3 + i, f"={prev_r}*(1+{g_expr})", FMT_USD_M, key=f"dcf.scen.{cid}.rev.y{yr}")
+            ws.row_dimensions[r].height = 15.5
+            r += 1
+
+            # Row 2: EBIT
+            ws.cell(row=r, column=1, value="EBIT ($M)").font = FONT_LABEL
+            ws.cell(row=r, column=1).border = BORDER_DATA
+            ws.cell(row=r, column=2, value="").border = BORDER_DATA
+            for i in range(5):
+                yr = i + 1
+                if use_deltas:
+                    m_expr = f"MIN(0.75,MAX(-0.2,{reg.ref(f'dcf.em.y{yr}', abs_col=True, abs_row=True)}+{reg.ref(f'dcf.scen.{cid}.d_em', abs_col=True, abs_row=True)}))"
+                else:
+                    m_expr = reg.ref(f"dcf.scen.{cid}.em.y{yr}")
+                _set_formula(ws, reg, r, 3 + i, f"={reg.ref(f'dcf.scen.{cid}.rev.y{yr}')}*{m_expr}", FMT_USD_M, key=f"dcf.scen.{cid}.ebit.y{yr}")
+            ws.row_dimensions[r].height = 15.5
+            r += 1
+
+            # Row 3: UFCF
+            ws.cell(row=r, column=1, value="UFCF ($M)").font = FONT_LABEL
+            ws.cell(row=r, column=1).border = BORDER_DATA
+            ws.cell(row=r, column=2, value="").border = BORDER_DATA
+            for i in range(5):
+                yr = i + 1
+                eb_r = reg.ref(f"dcf.scen.{cid}.ebit.y{yr}")
+                rv_r = reg.ref(f"dcf.scen.{cid}.rev.y{yr}")
+                prev_nwc = nwc0_abs if i == 0 else f"({reg.ref(f'dcf.scen.{cid}.rev.y{i}')}*{nwc_abs})"
+                ufcf_f = f"=({eb_r}-MAX(0,{eb_r}*{tax_abs}))+{rv_r}*({da_abs}-{cx_abs})-({rv_r}*{nwc_abs}-{prev_nwc})"
+                _set_formula(ws, reg, r, 3 + i, ufcf_f, FMT_USD_M, key=f"dcf.scen.{cid}.ufcf.y{yr}")
+            ws.row_dimensions[r].height = 15.5
+            r += 1
+
+            # Row 4: PV of UFCF
+            ws.cell(row=r, column=1, value="PV of UFCF ($M)").font = FONT_LABEL
+            ws.cell(row=r, column=1).border = BORDER_DATA
+            ws.cell(row=r, column=2, value="").border = BORDER_DATA
+            for i in range(5):
+                yr = i + 1
+                uf_r = reg.ref(f"dcf.scen.{cid}.ufcf.y{yr}")
+                pd_r = reg.ref(f"dcf.period.y{yr}", abs_col=True, abs_row=True)
+                _set_formula(ws, reg, r, 3 + i, f"={uf_r}/((1+{sc_wacc_ref})^{pd_r})", FMT_USD_M, key=f"dcf.scen.{cid}.pv.y{yr}")
+            ws.row_dimensions[r].height = 15.5
+            r += 1
+
+            # Summary Row
+            pv_rng = reg.range_ref(f"dcf.scen.{cid}.pv.y1", f"dcf.scen.{cid}.pv.y5")
+            u5_s = reg.ref(f"dcf.scen.{cid}.ufcf.y5")
+            rv5_s = reg.ref(f"dcf.scen.{cid}.rev.y5")
+            eb5_s = reg.ref(f"dcf.scen.{cid}.ebit.y5")
+            ws.cell(row=r, column=1, value=f"{sc.label} Valuation").font = FONT_LABEL_BOLD
+            ws.cell(row=r, column=1).border = BORDER_SUBTOTAL
+            ws.cell(row=r, column=1).fill = FILL_SUBTOTAL
+            _set_formula(ws, reg, r, 2, f"={rv5_s}", FMT_USD_M, key=f"dcf.scen.{cid}.yr5_rev", border=BORDER_SUBTOTAL, fill=FILL_SUBTOTAL)
+            _set_formula(ws, reg, r, 3, f"={eb5_s}+{rv5_s}*{da_abs}", FMT_USD_M, key=f"dcf.scen.{cid}.yr5_ebitda", border=BORDER_SUBTOTAL, fill=FILL_SUBTOTAL)
+            pgm_s_f = f"=IF({sc_wacc_ref}>{sc_tg_ref},((SUM({pv_rng})+((({u5_s}*(1+{sc_tg_ref}))/({sc_wacc_ref}-{sc_tg_ref}))/((1+{sc_wacc_ref})^IF({my_ref},4.5,5))))-{nd_expr_s})/{sh_abs_s},\"NM\")"
+            exit_s_f = f"=((SUM({pv_rng})+(({reg.ref(f'dcf.scen.{cid}.yr5_ebitda')}*{sc_xm_ref})/((1+{sc_wacc_ref})^5)))-{nd_expr_s})/{sh_abs_s}"
+            _set_formula(ws, reg, r, 4, pgm_s_f, FMT_PRICE, is_link=True, bold=False, key=f"dcf.scen.{cid}.pgm_price", border=BORDER_SUBTOTAL, fill=FILL_SUBTOTAL)
+            _set_formula(ws, reg, r, 5, exit_s_f, FMT_PRICE, is_link=True, bold=False, key=f"dcf.scen.{cid}.exit_price", border=BORDER_SUBTOTAL, fill=FILL_SUBTOTAL)
+            _set_formula(ws, reg, r, 6, f"=IF(ISNUMBER({reg.ref(f'dcf.scen.{cid}.pgm_price')}),({reg.ref(f'dcf.scen.{cid}.pgm_price')}+{reg.ref(f'dcf.scen.{cid}.exit_price')})/2,\"NM\")", FMT_PRICE, bold=True, key=f"dcf.scen.{cid}.blended", border=BORDER_SUBTOTAL, fill=FILL_SUBTOTAL)
+            c_lbl7 = ws.cell(row=r, column=7, value="Rev / EBITDA / PGM / Exit / Blend")
+            c_lbl7.font = FONT_SMALL
+            c_lbl7.border = BORDER_SUBTOTAL
+            c_lbl7.fill = FILL_SUBTOTAL
+            c_lbl7.alignment = ALIGN_CENTER
+            ws.row_dimensions[r].height = 16.5
+            r += 2
+
     widths = [24, 16, 16, 16, 16, 16, 16]
     for idx, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(idx)].width = w
@@ -1180,6 +1401,30 @@ def _build_executive_summary(ws: Worksheet, pkg: ValuationPackage, reg: CellRegi
 
     r = ev_r + len(ev_items) + 1
 
+    # ==================== CAPITAL EFFICIENCY & CASH CONVERSION STRIP ====================
+    write_section_header(ws, r, max_col, "CAPITAL EFFICIENCY & CASH CONVERSION (LIVE FORMULAS)")
+    r += 1
+    ce_headers = ["LTM NOPAT ($M)", "Invested Cap. ($M)", "LTM ROIC %", "ROIC − WACC", "Yr 1 UFCF / EBITDA", "LTM FCF / NI", "Status"]
+    for ci, h in enumerate(ce_headers, start=1):
+        hc = ws.cell(row=r, column=ci, value=h)
+        hc.font = FONT_HEADER
+        hc.fill = FILL_HEADER
+        hc.border = BORDER_HEADER
+        hc.alignment = ALIGN_CENTER
+    ws.row_dimensions[r].height = 19
+    r += 1
+
+    _set_formula(ws, reg, r, 1, f'={reg.xref(f"hist.{ltm_lbl}.ebit")}*(1-{reg.xref("dcf.tax_rate")})', FMT_USD_M, is_link=True, key="exec.ce.nopat", border=BORDER_SUBTOTAL, fill=FILL_ZEBRA)
+    _set_formula(ws, reg, r, 2, f'={reg.xref("dcf.debt_used")}+{reg.xref(f"hist.{ltm_lbl}.pref")}+{reg.xref(f"hist.{ltm_lbl}.mi")}+{reg.xref(f"hist.{ltm_lbl}.equity")}-{reg.xref(f"hist.{ltm_lbl}.cash_st")}', FMT_USD_M, is_link=True, key="exec.ce.ic", border=BORDER_SUBTOTAL, fill=FILL_ZEBRA)
+    _set_formula(ws, reg, r, 3, f'=IF({reg.ref("exec.ce.ic")}>0,{reg.ref("exec.ce.nopat")}/{reg.ref("exec.ce.ic")},"NM")', FMT_PCT, bold=True, key="exec.ce.roic", border=BORDER_SUBTOTAL, fill=FILL_ZEBRA)
+    _set_formula(ws, reg, r, 4, f'=IF(ISNUMBER({reg.ref("exec.ce.roic")}),{reg.ref("exec.ce.roic")}-{reg.xref("dcf.wacc")},"NM")', FMT_PCT, is_link=True, bold=True, key="exec.ce.spread", border=BORDER_SUBTOTAL, fill=FILL_ZEBRA)
+    _set_formula(ws, reg, r, 5, f'=IF({reg.xref("dcf.ebitda.y1")}>0,{reg.xref("dcf.ufcf.y1")}/{reg.xref("dcf.ebitda.y1")},"NM")', FMT_PCT, is_link=True, bold=True, key="exec.ce.ufcf_ebitda", border=BORDER_SUBTOTAL, fill=FILL_ZEBRA)
+    _set_formula(ws, reg, r, 6, f'=IF({reg.xref(f"hist.{ltm_lbl}.net_income")}>0,{reg.xref(f"hist.{ltm_lbl}.lfcf")}/{reg.xref(f"hist.{ltm_lbl}.net_income")},"NM")', FMT_PCT, is_link=True, bold=True, key="exec.ce.fcf_ni", border=BORDER_SUBTOTAL, fill=FILL_ZEBRA)
+    _set_formula(ws, reg, r, 7, f'=IF(ISNUMBER({reg.ref("exec.ce.spread")}),IF({reg.ref("exec.ce.spread")}>0,"Value-Accretive","Below WACC"),"NM")', "@", key="exec.ce.status", border=BORDER_SUBTOTAL, fill=FILL_ZEBRA)
+    ws.cell(row=r, column=7).alignment = ALIGN_CENTER
+    ws.row_dimensions[r].height = 18
+    r += 2
+
     # ==================== VALUATION FOOTBALL FIELD TABLE ====================
     write_section_header(ws, r, max_col, "VALUATION SUMMARY & FOOTBALL FIELD DATA (Per Share, USD)")
     r += 1
@@ -1225,6 +1470,91 @@ def _build_executive_summary(ws: Worksheet, pkg: ValuationPackage, reg: CellRegi
 
     ff_end = ff_start + len(ff_rows) - 1
     r = ff_end + 2
+
+    # ==================== SIDE-BY-SIDE BEAR / BASE / BULL SCENARIO TABLE ====================
+    if pkg.scenarios:
+        write_section_header(ws, r, max_col, "SCENARIO ANALYSIS: BEAR / BASE / BULL (LIVE DCF & WACC LINKS)")
+        r += 1
+        sc_hdrs = ["Metric", "Bear Case", "Base Case", "Bull Case", "Bull − Bear", "Notes"]
+        for ci, h in enumerate(sc_hdrs, start=1):
+            if ci == 6:
+                ws.merge_cells(start_row=r, start_column=6, end_row=r, end_column=7)
+            hc = ws.cell(row=r, column=ci, value=h)
+            hc.font = FONT_HEADER
+            hc.fill = FILL_HEADER
+            hc.border = BORDER_HEADER
+            hc.alignment = ALIGN_LEFT if ci in (1, 6) else ALIGN_RIGHT
+        ws.cell(row=r, column=7).fill = FILL_HEADER
+        ws.cell(row=r, column=7).border = BORDER_HEADER
+        ws.row_dimensions[r].height = 19
+        r += 1
+
+        sc_rows = [
+            ("WACC", "wacc", FMT_PCT2, False, "CAPM β ± 0.10"),
+            ("Yr 5 Revenue ($M)", "yr5_rev", FMT_USD_M, False, "Rev growth ± 200 bps/yr"),
+            ("Yr 5 EBITDA ($M)", "yr5_ebitda", FMT_USD_M, False, "EBIT margin ± 15% rel."),
+            ("DCF — PGM Price ($)", "pgm_price", FMT_PRICE, False, "Terminal g ± 50 bps"),
+            ("DCF — Exit Mult Price ($)", "exit_price", FMT_PRICE, False, "Exit mult ± 15%"),
+            ("Blended Implied Price ($)", "blended", FMT_PRICE, True, "50/50 PGM + Exit"),
+        ]
+        for lbl, suf, fmt, is_b, note in sc_rows:
+            c1 = ws.cell(row=r, column=1, value=lbl)
+            c1.font = FONT_LABEL_BOLD if is_b else FONT_LABEL
+            bdr = BORDER_TOTAL if is_b else BORDER_DATA
+            fl = FILL_SUBTOTAL if is_b else None
+            c1.border = bdr
+            if fl:
+                c1.fill = fl
+            for ci, cid in enumerate(("bear", "base", "bull"), start=2):
+                _set_formula(
+                    ws, reg, r, ci,
+                    f'={reg.xref(f"dcf.scen.{cid}.{suf}")}',
+                    fmt, is_link=True, bold=is_b,
+                    key=f"exec.scen.{cid}.{suf}",
+                    border=bdr, fill=fl,
+                )
+            _set_formula(
+                ws, reg, r, 5,
+                f'=IF(AND(ISNUMBER(D{r}),ISNUMBER(B{r})),D{r}-B{r},"NM")',
+                fmt, is_link=False, bold=is_b,
+                border=bdr, fill=fl,
+            )
+            ws.merge_cells(start_row=r, start_column=6, end_row=r, end_column=7)
+            nc = ws.cell(row=r, column=6, value=note)
+            nc.font = FONT_SMALL
+            nc.alignment = ALIGN_LEFT
+            nc.border = bdr
+            ws.cell(row=r, column=7).border = bdr
+            if fl:
+                nc.fill = fl
+                ws.cell(row=r, column=7).fill = fl
+            ws.row_dimensions[r].height = 17
+            r += 1
+
+        # Upside / (Downside) row
+        c1 = ws.cell(row=r, column=1, value="Blended Upside / (Downside)")
+        c1.font = FONT_LABEL_BOLD
+        c1.border = BORDER_DATA
+        for ci, cid in enumerate(("bear", "base", "bull"), start=2):
+            _set_formula(
+                ws, reg, r, ci,
+                f'=IF(AND(ISNUMBER({reg.ref(f"exec.scen.{cid}.blended")}),{reg.ref("exec.ev.price", True, True)}>0),({reg.ref(f"exec.scen.{cid}.blended")}/{reg.ref("exec.ev.price", True, True)})-1,"NM")',
+                FMT_PCT, is_link=False, bold=True,
+                key=f"exec.scen.{cid}.upside",
+                border=BORDER_DATA,
+            )
+        _set_formula(
+            ws, reg, r, 5,
+            f'=IF(AND(ISNUMBER(D{r}),ISNUMBER(B{r})),D{r}-B{r},"NM")',
+            FMT_PCT, is_link=False, bold=False, border=BORDER_DATA,
+        )
+        ws.merge_cells(start_row=r, start_column=6, end_row=r, end_column=7)
+        nc = ws.cell(row=r, column=6, value="vs. Current Market Price")
+        nc.font = FONT_SMALL
+        nc.border = BORDER_DATA
+        ws.cell(row=r, column=7).border = BORDER_DATA
+        ws.row_dimensions[r].height = 17
+        r += 2
 
     # Native Excel Stacked Horizontal Bar Chart (Football Field)
     chart = BarChart()

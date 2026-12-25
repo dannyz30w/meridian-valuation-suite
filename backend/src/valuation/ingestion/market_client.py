@@ -152,7 +152,7 @@ class MarketClient:
         include_beta_regression: bool = True,
     ) -> MarketSnapshot:
         norm = ticker.strip().upper().replace(".", "-")
-        cache_key = f"market:snapshot:{norm}"
+        cache_key = f"market:snapshot:v2:{norm}"
         if not force_refresh:
             cached = self.cache.get(cache_key, self.ttl_seconds)
             if cached is not None:
@@ -242,6 +242,54 @@ class MarketClient:
                 beta_used = 1.0
                 beta_source = "Fallback Market Beta (1.00 — reported/OLS beta unavailable)"
 
+            # Optional Forward (NTM) analyst consensus estimates (Yahoo Finance — NOT SEC-audited GAAP)
+            forward_eps: float | None = None
+            raw_feps = info.get("forwardEps")
+            if raw_feps is not None:
+                try:
+                    fe = float(raw_feps)
+                    if math.isfinite(fe) and fe > 0:
+                        forward_eps = round(fe, 4)
+                except (TypeError, ValueError):
+                    forward_eps = None
+
+            forward_pe: float | None = None
+            raw_fpe = info.get("forwardPE")
+            if raw_fpe is not None:
+                try:
+                    fp = float(raw_fpe)
+                    if math.isfinite(fp) and fp > 0:
+                        forward_pe = round(fp, 4)
+                except (TypeError, ValueError):
+                    forward_pe = None
+            if forward_pe is None and forward_eps is not None and forward_eps > 0:
+                forward_pe = round(price / forward_eps, 4)
+
+            ntm_revenue_m: float | None = None
+            try:
+                rev_est = t.revenue_estimate
+                if rev_est is not None and not rev_est.empty and "avg" in rev_est.columns:
+                    r0_val = rev_est.loc["0y", "avg"] if "0y" in rev_est.index else None
+                    r1_val = rev_est.loc["+1y", "avg"] if "+1y" in rev_est.index else None
+                    vals_m: list[float] = []
+                    for rv in (r0_val, r1_val):
+                        if rv is not None:
+                            f_rv = float(rv)
+                            if math.isfinite(f_rv) and f_rv > 0:
+                                vals_m.append(f_rv / 1e6)
+                    if len(vals_m) == 2:
+                        ntm_revenue_m = round(0.5 * (vals_m[0] + vals_m[1]), 2)
+                    elif len(vals_m) == 1:
+                        ntm_revenue_m = round(vals_m[0], 2)
+            except Exception:
+                ntm_revenue_m = None
+
+            consensus_source = (
+                "Yahoo Finance Consensus Estimates (Not SEC-Audited GAAP)"
+                if any(x is not None for x in (ntm_revenue_m, forward_eps, forward_pe))
+                else None
+            )
+
             snapshot = MarketSnapshot(
                 ticker=norm,
                 price=round(price, 4),
@@ -260,6 +308,10 @@ class MarketClient:
                 sector=info.get("sector"),
                 industry=info.get("industry"),
                 currency=str(info.get("currency", "USD")),
+                ntm_revenue_m=ntm_revenue_m,
+                forward_eps=forward_eps,
+                forward_pe=forward_pe,
+                consensus_source=consensus_source,
             )
             self.cache.set(cache_key, snapshot.model_dump(mode="json"))
             return snapshot

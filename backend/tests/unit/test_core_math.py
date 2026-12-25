@@ -558,3 +558,112 @@ def test_monte_carlo_limited_liability_floor_and_thin_margin_calibration():
     assert all(b.bin_start >= 0.0 for b in mc_distressed.histogram)
 
 
+def test_capital_efficiency_roic_spread_and_negative_ic_guard():
+    """Verify ROIC, ROIC - WACC spread, FCF/NI, UFCF/EBITDA, and negative IC NM guard."""
+    from valuation.engine.scenarios import compute_capital_efficiency
+
+    fin = _make_fixture_company(
+        revenue=1000.0, ebit=200.0, da=50.0, capex=40.0, shares=100.0,
+        cash=100.0, st_debt=0.0, lt_debt=200.0, tca=250.0, tcl=100.0,
+    )
+    mkt = _make_market(price=20.0)
+    ev = compute_ev_bridge(fin, mkt)
+    dcf_a = DCFAssumptions(
+        revenue_growth=[0.05, 0.05, 0.05, 0.05, 0.05],
+        ebit_margin=[0.20, 0.20, 0.20, 0.20, 0.20],
+        tax_rate=0.20, da_pct_rev=0.05, capex_pct_rev=0.04, nwc_pct_rev=0.0,
+        mid_year_convention=True, include_operating_leases=False,
+        risk_free_rate=0.04, equity_risk_premium=0.05, beta=1.0,
+        pretax_cost_of_debt=0.06, terminal_growth_rate=0.025, exit_ebitda_multiple=10.0,
+    )
+    dcf = run_dcf(fin, mkt, ev, dcf_a)
+    ce = compute_capital_efficiency(fin, ev, dcf)
+    # NOPAT = 200 * (1 - 0.20) = 160; Net Debt = 200 - 100 = 100; Book Equity = Total Assets - Total Liab
+    eq = fin.balance_sheet[fin.ltm_label].stockholders_equity.value
+    assert eq is not None
+    expected_ic = 100.0 + eq
+    assert ce.ltm_nopat == pytest.approx(160.0)
+    assert ce.invested_capital == pytest.approx(expected_ic)
+    assert ce.roic == pytest.approx(160.0 / expected_ic, abs=1e-6)
+    assert ce.roic_wacc_spread == pytest.approx(ce.roic - dcf.wacc.wacc, abs=1e-6)
+    assert ce.ufcf_to_ebitda is not None and ce.ufcf_to_ebitda > 0.5
+
+    # Negative invested capital (huge cash exceeding debt + equity) must return roic=None + NM note
+    fin_neg = _make_fixture_company(
+        revenue=1000.0, ebit=200.0, da=50.0, capex=40.0, shares=100.0,
+        cash=5000.0, st_debt=0.0, lt_debt=100.0, tca=5200.0, tcl=100.0,
+    )
+    ev_neg = compute_ev_bridge(fin_neg, mkt)
+    eq_neg = fin_neg.balance_sheet[fin_neg.ltm_label].stockholders_equity.value
+    assert eq_neg is not None
+    # Force invested_capital <= 0 by simulating net cash > book equity via tiny equity cell
+    fin_neg.balance_sheet[fin_neg.ltm_label].stockholders_equity = fin_neg.balance_sheet[fin_neg.ltm_label].stockholders_equity.model_copy(update={"value": 500.0})
+    ce_neg = compute_capital_efficiency(fin_neg, ev_neg, dcf)
+    assert ce_neg.invested_capital is not None and ce_neg.invested_capital < 0
+    assert ce_neg.roic is None
+    assert ce_neg.roic_wacc_spread is None
+    assert ce_neg.ic_note is not None and "NM:" in ce_neg.ic_note
+
+
+def test_bear_base_bull_scenarios_ordering_and_thin_margin_scaling():
+    """Verify Bear < Base < Bull ordering, base parity, and proportional EBIT margin step."""
+    from valuation.engine.scenarios import build_scenarios
+
+    fin = _make_fixture_company(
+        revenue=1000.0, ebit=40.0, da=10.0, capex=15.0, shares=100.0,
+        cash=50.0, st_debt=0.0, lt_debt=100.0,
+    )
+    mkt = _make_market(price=10.0)
+    ev = compute_ev_bridge(fin, mkt)
+    base_a = DCFAssumptions(
+        revenue_growth=[0.06, 0.055, 0.05, 0.045, 0.04],
+        ebit_margin=[0.04, 0.04, 0.04, 0.04, 0.04],
+        tax_rate=0.21, da_pct_rev=0.01, capex_pct_rev=0.015, nwc_pct_rev=0.0,
+        mid_year_convention=True, include_operating_leases=False,
+        risk_free_rate=0.04, equity_risk_premium=0.0475, beta=0.90,
+        pretax_cost_of_debt=0.055, terminal_growth_rate=0.025, exit_ebitda_multiple=15.0,
+    )
+    scens = build_scenarios(fin, mkt, ev, base_a)
+    assert [s.case for s in scens] == ["bear", "base", "bull"]
+    bear, base, bull = scens
+    # Thin margin 4.0% -> 15% rel = 60 bps (not 150 bps)
+    assert bull.ebit_margin_delta == pytest.approx(0.006, abs=1e-6)
+    assert bear.ebit_margin_delta == pytest.approx(-0.006, abs=1e-6)
+    assert bear.wacc > base.wacc > bull.wacc
+    assert bear.yr5_revenue < base.yr5_revenue < bull.yr5_revenue
+    assert bear.blended_share_price < base.blended_share_price < bull.blended_share_price
+
+
+def test_ntm_comps_computes_consensus_multiples_and_handles_missing():
+    """Verify NTM comps computes forward multiples excluding target and handles missing consensus gracefully."""
+    from valuation.engine.comps import compute_comps
+
+    t_fin = _make_fixture_company(revenue=1000.0, ebit=150.0, da=50.0, shares=100.0, cash=50.0, lt_debt=100.0)
+    t_fin.ticker = "TGTX"
+    t_mkt = _make_market(price=20.0).model_copy(
+        update={"ticker": "TGTX", "ntm_revenue_m": 1100.0, "forward_eps": 2.0, "forward_pe": 10.0}
+    )
+    t_ev = compute_ev_bridge(t_fin, t_mkt)
+
+    p1_fin = _make_fixture_company(revenue=500.0, ebit=75.0, da=25.0, shares=50.0, cash=0.0, st_debt=0.0, lt_debt=100.0)
+    p1_fin.ticker = "PONE"
+    p1_mkt = _make_market(price=30.0).model_copy(
+        update={"ticker": "PONE", "ntm_revenue_m": 600.0, "forward_eps": 3.0, "forward_pe": 10.0}
+    )
+
+    p2_fin = _make_fixture_company(revenue=800.0, ebit=120.0, da=40.0, shares=80.0, cash=0.0, st_debt=0.0, lt_debt=0.0)
+    p2_fin.ticker = "PTWO"
+    p2_mkt = _make_market(price=25.0).model_copy(update={"ticker": "PTWO"})  # missing consensus
+
+    out = compute_comps(t_fin, t_mkt, t_ev, [(p1_fin, p1_mkt), (p2_fin, p2_mkt)])
+    assert out.ntm is not None
+    assert out.ntm.coverage_count == 1
+    # PONE EV = 50*30 + 100 = 1600; NTM Rev = 600 -> EV/Rev = 2.6667x; target excluded from peer stats
+    assert out.ntm.summary_stats.ev_revenue.count == 1
+    assert out.ntm.summary_stats.ev_revenue.median == pytest.approx(1600.0 / 600.0, abs=1e-4)
+    assert out.ntm.summary_stats.pe.median == pytest.approx(10.0, abs=1e-4)
+    p2_row = [r for r in out.ntm.companies if r.ticker == "PTWO"][0]
+    assert not p2_row.has_consensus
+    assert p2_row.ntm_ev_revenue is None and p2_row.ntm_pe is None
+
+

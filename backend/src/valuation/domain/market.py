@@ -27,3 +27,8 @@ class MarketSnapshot(BaseModel):
     sector: str | None = None
     industry: str | None = None
     currency: str = "USD"
+    # Optional Forward (NTM) Consensus Estimates (Yahoo Finance — NOT SEC-audited GAAP)
+    ntm_revenue_m: float | None = None
+    forward_eps: float | None = None
+    forward_pe: float | None = None
+    consensus_source: str | None = None

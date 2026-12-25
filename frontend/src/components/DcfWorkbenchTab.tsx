@@ -1,11 +1,13 @@
 import React from 'react';
 import { RotateCcw } from 'lucide-react';
-import { DCFAssumptions, SensitivityGrid, ValuationPackage } from '../types';
+import { DCFAssumptions, ScenarioCaseId, SensitivityGrid, ValuationPackage } from '../types';
 import { fmtMult, fmtPct, fmtPrice, fmtUsdM } from '../utils/format';
 
 interface DcfWorkbenchTabProps {
   pkg: ValuationPackage;
   assumptions: DCFAssumptions;
+  activeCase: ScenarioCaseId;
+  onSelectScenario: (caseId: ScenarioCaseId) => void;
   onUpdateAssumptions: (next: DCFAssumptions) => void;
   onResetDefaults: () => void;
   recalcError: string | null;
@@ -102,6 +104,8 @@ const HeatmapTable: React.FC<{
 export const DcfWorkbenchTab: React.FC<DcfWorkbenchTabProps> = ({
   pkg,
   assumptions,
+  activeCase,
+  onSelectScenario,
   onUpdateAssumptions,
   onResetDefaults,
   recalcError,
@@ -126,17 +130,39 @@ export const DcfWorkbenchTab: React.FC<DcfWorkbenchTabProps> = ({
       {/* Top Row: Editable Assumptions + WACC Build */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <section className="rounded-lg border border-slate-200 bg-white shadow-sm lg:col-span-7">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-navy-800 px-4 py-2.5 text-white">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-navy-800 px-4 py-2.5 text-white">
             <span className="text-xs font-semibold uppercase tracking-wider">
-              DCF Operating & Terminal Assumptions (Blue = Editable)
+              DCF Operating &amp; Terminal Assumptions (Blue = Editable)
             </span>
-            <button
-              type="button"
-              onClick={onResetDefaults}
-              className="flex items-center gap-1 rounded bg-navy-700 px-2 py-0.5 text-[11px] font-medium text-blue-100 hover:bg-navy-600"
-            >
-              <RotateCcw className="h-3 w-3" /> Reset Defaults
-            </button>
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-0.5 rounded bg-navy-900/70 p-0.5">
+                {(['bear', 'base', 'bull'] as ScenarioCaseId[]).map((cid) => (
+                  <button
+                    key={cid}
+                    type="button"
+                    onClick={() => onSelectScenario(cid)}
+                    className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase transition ${
+                      activeCase === cid
+                        ? cid === 'bear'
+                          ? 'bg-rose-600 text-white'
+                          : cid === 'bull'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-blue-600 text-white'
+                        : 'text-blue-200 hover:bg-navy-700'
+                    }`}
+                  >
+                    {cid}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={onResetDefaults}
+                className="flex items-center gap-1 rounded bg-navy-700 px-2 py-0.5 text-[11px] font-medium text-blue-100 hover:bg-navy-600"
+              >
+                <RotateCcw className="h-3 w-3" /> Reset Defaults
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-x-6 gap-y-2.5 p-4 text-xs sm:grid-cols-3">
             <label className="flex flex-col gap-1">

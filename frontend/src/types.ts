@@ -84,6 +84,10 @@ export interface MarketSnapshot {
   sector: string | null;
   industry: string | null;
   currency: string;
+  ntm_revenue_m?: number | null;
+  forward_eps?: number | null;
+  forward_pe?: number | null;
+  consensus_source?: string | null;
 }
 
 export interface EVBridge {
@@ -256,6 +260,34 @@ export interface CompsImpliedRange {
   high_share_price: number | null;
 }
 
+export interface NTMCompanyMetrics {
+  ticker: string;
+  company_name: string;
+  is_target: boolean;
+  share_price: number;
+  market_cap: number;
+  enterprise_value: number;
+  ntm_revenue: number | null;
+  ntm_ebitda: number | null;
+  forward_eps: number | null;
+  ntm_ev_revenue: number | null;
+  ntm_ev_ebitda: number | null;
+  ntm_pe: number | null;
+  has_consensus: boolean;
+}
+
+export interface NTMCompsData {
+  companies: NTMCompanyMetrics[];
+  summary_stats: {
+    ev_revenue: MultipleSummaryStats;
+    ev_ebitda: MultipleSummaryStats;
+    pe: MultipleSummaryStats;
+  };
+  implied_ranges: CompsImpliedRange[];
+  coverage_count: number;
+  disclaimer: string;
+}
+
 export interface CompsOutput {
   target_ticker: string;
   peer_tickers: string[];
@@ -271,6 +303,7 @@ export interface CompsOutput {
   };
   implied_ranges: CompsImpliedRange[];
   failed_peers: Record<string, string>;
+  ntm?: NTMCompsData | null;
 }
 
 export interface FootballFieldRange {
@@ -435,6 +468,41 @@ export interface MonteCarloOutput {
   driver_contributions: DriverContribution[];
 }
 
+export type ScenarioCaseId = 'bear' | 'base' | 'bull';
+
+export interface CapitalEfficiencyMetrics {
+  ltm_nopat: number | null;
+  invested_capital: number | null;
+  roic: number | null;
+  wacc: number;
+  roic_wacc_spread: number | null;
+  ltm_levered_fcf: number | null;
+  ltm_net_income: number | null;
+  fcf_to_net_income: number | null;
+  y1_ufcf: number;
+  y1_ebitda: number;
+  ufcf_to_ebitda: number | null;
+  ic_note: string | null;
+}
+
+export interface ScenarioCaseSummary {
+  case: ScenarioCaseId;
+  label: string;
+  assumptions: DCFAssumptions;
+  rev_growth_delta: number;
+  ebit_margin_delta: number;
+  beta_delta: number;
+  terminal_g_delta: number;
+  exit_multiple_delta: number;
+  wacc: number;
+  yr5_revenue: number;
+  yr5_ebitda: number;
+  pgm_share_price: number;
+  exit_share_price: number;
+  blended_share_price: number;
+  upside_downside_pct: number;
+}
+
 export interface ValuationPackage {
   ticker: string;
   company_name: string;
@@ -446,6 +514,9 @@ export interface ValuationPackage {
   comps: CompsOutput;
   lbo: LBOOutput;
   monte_carlo: MonteCarloOutput;
+  capital_efficiency: CapitalEfficiencyMetrics;
+  active_scenario: ScenarioCaseId;
+  scenarios: ScenarioCaseSummary[];
   football_field: FootballFieldRange[];
   audit_log: AuditEntry[];
   policy_notes: string[];

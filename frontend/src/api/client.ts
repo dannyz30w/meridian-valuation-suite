@@ -1,4 +1,10 @@
-import { DCFAssumptions, LBOAssumptions, MonteCarloAssumptions, ValuationPackage } from '../types';
+import {
+  DCFAssumptions,
+  LBOAssumptions,
+  MonteCarloAssumptions,
+  ScenarioCaseId,
+  ValuationPackage,
+} from '../types';
 
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -35,7 +41,9 @@ export async function recalculateDcf(
   assumptions: DCFAssumptions,
   peers?: string[],
   lboAssumptions?: LBOAssumptions,
-  mcAssumptions?: MonteCarloAssumptions
+  mcAssumptions?: MonteCarloAssumptions,
+  activeScenario: ScenarioCaseId = 'base',
+  baseAssumptions?: DCFAssumptions
 ): Promise<ValuationPackage> {
   const res = await fetch('/api/recalculate', {
     method: 'POST',
@@ -46,6 +54,8 @@ export async function recalculateDcf(
       peers,
       lbo_assumptions: lboAssumptions,
       mc_assumptions: mcAssumptions,
+      active_scenario: activeScenario,
+      base_assumptions: baseAssumptions,
     }),
   });
   return handleResponse<ValuationPackage>(res);
@@ -56,7 +66,9 @@ export async function recalculateLbo(
   dcfAssumptions: DCFAssumptions,
   lboAssumptions: LBOAssumptions,
   peers?: string[],
-  mcAssumptions?: MonteCarloAssumptions
+  mcAssumptions?: MonteCarloAssumptions,
+  activeScenario: ScenarioCaseId = 'base',
+  baseAssumptions?: DCFAssumptions
 ): Promise<ValuationPackage> {
   const res = await fetch('/api/lbo/recalculate', {
     method: 'POST',
@@ -67,6 +79,8 @@ export async function recalculateLbo(
       lbo_assumptions: lboAssumptions,
       mc_assumptions: mcAssumptions,
       peers,
+      active_scenario: activeScenario,
+      base_assumptions: baseAssumptions,
     }),
   });
   return handleResponse<ValuationPackage>(res);
@@ -77,7 +91,9 @@ export async function runMonteCarloSim(
   dcfAssumptions: DCFAssumptions,
   mcAssumptions: MonteCarloAssumptions,
   lboAssumptions?: LBOAssumptions,
-  peers?: string[]
+  peers?: string[],
+  activeScenario: ScenarioCaseId = 'base',
+  baseAssumptions?: DCFAssumptions
 ): Promise<ValuationPackage> {
   const res = await fetch('/api/montecarlo/run', {
     method: 'POST',
@@ -88,6 +104,8 @@ export async function runMonteCarloSim(
       mc_assumptions: mcAssumptions,
       lbo_assumptions: lboAssumptions,
       peers,
+      active_scenario: activeScenario,
+      base_assumptions: baseAssumptions,
     }),
   });
   return handleResponse<ValuationPackage>(res);
@@ -98,7 +116,9 @@ export async function updatePeers(
   peers: string[],
   assumptions?: DCFAssumptions,
   lboAssumptions?: LBOAssumptions,
-  mcAssumptions?: MonteCarloAssumptions
+  mcAssumptions?: MonteCarloAssumptions,
+  activeScenario: ScenarioCaseId = 'base',
+  baseAssumptions?: DCFAssumptions
 ): Promise<ValuationPackage> {
   const res = await fetch('/api/peers/update', {
     method: 'POST',
@@ -109,6 +129,8 @@ export async function updatePeers(
       assumptions,
       lbo_assumptions: lboAssumptions,
       mc_assumptions: mcAssumptions,
+      active_scenario: activeScenario,
+      base_assumptions: baseAssumptions,
     }),
   });
   return handleResponse<ValuationPackage>(res);
@@ -119,7 +141,9 @@ export async function downloadWorkbookXlsx(
   assumptions: DCFAssumptions,
   peers: string[],
   lboAssumptions?: LBOAssumptions,
-  mcAssumptions?: MonteCarloAssumptions
+  mcAssumptions?: MonteCarloAssumptions,
+  activeScenario: ScenarioCaseId = 'base',
+  baseAssumptions?: DCFAssumptions
 ): Promise<string> {
   const res = await fetch('/api/export/xlsx', {
     method: 'POST',
@@ -130,6 +154,8 @@ export async function downloadWorkbookXlsx(
       lbo_assumptions: lboAssumptions,
       mc_assumptions: mcAssumptions,
       peers,
+      active_scenario: activeScenario,
+      base_assumptions: baseAssumptions,
     }),
   });
   if (!res.ok) {

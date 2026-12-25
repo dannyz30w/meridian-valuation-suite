@@ -20,6 +20,7 @@ from valuation.engine.dcf import calibrate_default_assumptions, run_dcf
 from valuation.engine.ev_bridge import compute_ev_bridge
 from valuation.engine.lbo import calibrate_default_lbo_assumptions, run_lbo
 from valuation.engine.monte_carlo import calibrate_default_mc_assumptions, run_monte_carlo
+from valuation.engine.scenarios import build_scenarios, compute_capital_efficiency
 
 
 def _band_from_grid(grid: SensitivityGrid) -> tuple[float | None, float | None]:
@@ -47,6 +48,8 @@ def build_valuation_package(
     failed_peers: dict[str, str] | None = None,
     peer_source: str = "curated_cluster",
     peer_warning: str | None = None,
+    active_scenario: str = "base",
+    base_assumptions_override: DCFAssumptions | None = None,
 ) -> ValuationPackage:
     """Assemble the complete, auditable ValuationPackage using pure calculations."""
     audit_log: list[AuditEntry] = list(financials.audit_log)
@@ -114,6 +117,11 @@ def build_valuation_package(
     mc_assumptions = mc_assumptions_override or calibrate_default_mc_assumptions(dcf)
     monte_carlo = run_monte_carlo(dcf=dcf, ev_bridge=ev_bridge, assumptions=mc_assumptions)
 
+    # Capital Efficiency (ROIC vs. WACC & FCF Conversion) + Bear / Base / Bull Scenarios
+    capital_efficiency = compute_capital_efficiency(financials, ev_bridge, dcf)
+    scenario_anchor = base_assumptions_override or active_assumptions
+    scenarios = build_scenarios(financials, market, ev_bridge, base_assumptions=scenario_anchor)
+
     pgm_low, pgm_high = _band_from_grid(dcf.sensitivity_wacc_vs_g)
     exit_low, exit_high = _band_from_grid(dcf.sensitivity_wacc_vs_multiple)
 
@@ -169,6 +177,9 @@ def build_valuation_package(
         f"Monte Carlo DCF: {monte_carlo.valid_iterations:,} correlated iterations (seed={mc_assumptions.seed}, "
         f"basis={mc_assumptions.valuation_basis}, $0.00 limited-liability floor, "
         "EBIT Margin σ scaled at 12% of avg margin bounded 25–150 bps).",
+        "Capital Efficiency & Scenarios: LTM ROIC = NOPAT / (Net Debt + Book Equity); "
+        "Bear / Base / Bull cases shift revenue growth (±200 bps/yr), EBIT margin (±15% rel., 25–150 bps), "
+        "Beta (∓0.10), Terminal g (±50 bps), and Exit Multiple (±15%, 1.5–4.0x). Optional NTM Comps use Yahoo Finance consensus (not SEC-audited GAAP).",
     ]
 
     return ValuationPackage(
@@ -182,6 +193,9 @@ def build_valuation_package(
         comps=comps,
         lbo=lbo,
         monte_carlo=monte_carlo,
+        capital_efficiency=capital_efficiency,
+        active_scenario=active_scenario if active_scenario in ("bear", "base", "bull") else "base",
+        scenarios=scenarios,
         football_field=football_field,
         audit_log=audit_log,
         policy_notes=policy_notes,

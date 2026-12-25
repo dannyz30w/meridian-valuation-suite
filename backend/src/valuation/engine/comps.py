@@ -13,6 +13,9 @@ from valuation.domain.valuation import (
     CompsSummaryStats,
     EVBridge,
     MultipleSummaryStats,
+    NTMCompanyMetrics,
+    NTMCompsData,
+    NTMCompsSummaryStats,
     PeerCompanyMetrics,
 )
 from valuation.engine.ev_bridge import compute_ev_bridge
@@ -185,6 +188,74 @@ def compute_comps(
         _pe_implied_range(ltm_is.net_income.value, summary.pe),
     ]
 
+    # Optional Forward (NTM) consensus comps (Yahoo Finance estimates — NOT SEC-audited GAAP)
+    def _ntm_row(mkt: MarketSnapshot, ltm_row: PeerCompanyMetrics) -> NTMCompanyMetrics:
+        ntm_rev = mkt.ntm_revenue_m if (mkt.ntm_revenue_m is not None and mkt.ntm_revenue_m > 0) else None
+        ntm_ebitda = (
+            ntm_rev * ltm_row.ebitda_margin
+            if (ntm_rev is not None and ltm_row.ebitda_margin is not None and ltm_row.ebitda_margin > 0)
+            else None
+        )
+        fwd_eps = mkt.forward_eps if (mkt.forward_eps is not None and mkt.forward_eps > 0) else None
+        ntm_ev_rev = (
+            ltm_row.enterprise_value / ntm_rev
+            if (ntm_rev is not None and ltm_row.enterprise_value > 0)
+            else None
+        )
+        ntm_ev_ebitda = (
+            ltm_row.enterprise_value / ntm_ebitda
+            if (ntm_ebitda is not None and ltm_row.enterprise_value > 0)
+            else None
+        )
+        ntm_pe = (
+            (mkt.price / fwd_eps)
+            if (fwd_eps is not None and fwd_eps > 0)
+            else (mkt.forward_pe if (mkt.forward_pe is not None and mkt.forward_pe > 0) else None)
+        )
+        has_cons = any(x is not None for x in (ntm_rev, ntm_ebitda, fwd_eps, ntm_pe))
+        return NTMCompanyMetrics(
+            ticker=ltm_row.ticker,
+            company_name=ltm_row.company_name,
+            is_target=ltm_row.is_target,
+            share_price=ltm_row.share_price,
+            market_cap=ltm_row.market_cap,
+            enterprise_value=ltm_row.enterprise_value,
+            ntm_revenue=ntm_rev,
+            ntm_ebitda=ntm_ebitda,
+            forward_eps=fwd_eps,
+            ntm_ev_revenue=ntm_ev_rev,
+            ntm_ev_ebitda=ntm_ev_ebitda,
+            ntm_pe=ntm_pe,
+            has_consensus=has_cons,
+        )
+
+    ntm_target = _ntm_row(target_market, target_row)
+    filtered_peers = [
+        (pf, pm) for pf, pm in peer_datasets if pf.ticker.upper() != target_financials.ticker.upper()
+    ]
+    ntm_peers = [_ntm_row(pm, prow) for (_, pm), prow in zip(filtered_peers, peer_rows)]
+    ntm_summary = NTMCompsSummaryStats(
+        ev_revenue=_stats([p.ntm_ev_revenue for p in ntm_peers]),
+        ev_ebitda=_stats([p.ntm_ev_ebitda for p in ntm_peers]),
+        pe=_stats([p.ntm_pe for p in ntm_peers]),
+    )
+    ntm_pe_implied_ni = (
+        ntm_target.forward_eps * shares if (ntm_target.forward_eps is not None and shares > 0) else None
+    )
+    ntm_implied_ranges = [
+        _ev_implied_range("ntm_ev_revenue", "Comps — NTM EV / Revenue", ntm_target.ntm_revenue, ntm_summary.ev_revenue),
+        _ev_implied_range("ntm_ev_ebitda", "Comps — NTM EV / EBITDA", ntm_target.ntm_ebitda, ntm_summary.ev_ebitda),
+        _pe_implied_range(ntm_pe_implied_ni, ntm_summary.pe).model_copy(
+            update={"metric": "ntm_pe", "label": "Comps — NTM P/E"}
+        ),
+    ]
+    ntm_data = NTMCompsData(
+        companies=[ntm_target, *ntm_peers],
+        summary_stats=ntm_summary,
+        implied_ranges=ntm_implied_ranges,
+        coverage_count=sum(1 for p in ntm_peers if p.has_consensus),
+    )
+
     return CompsOutput(
         target_ticker=target_financials.ticker,
         peer_tickers=[p.ticker for p in peer_rows],
@@ -195,4 +266,5 @@ def compute_comps(
         summary_stats=summary,
         implied_ranges=implied_ranges,
         failed_peers=failed_peers or {},
+        ntm=ntm_data,
     )

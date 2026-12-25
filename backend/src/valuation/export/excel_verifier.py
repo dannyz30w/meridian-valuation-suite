@@ -633,6 +633,19 @@ def _run_parity_checks(
         check("LBO Sensitivity IRR Center", "lbo.sens.irr.r2c2", pkg.lbo.irr, tol=0.0005)
     if pkg.lbo.ability_to_pay.irr_20_price is not None:
         check("LBO Ability-to-Pay @ 20% IRR ($)", "lbo.atp.20pct", pkg.lbo.ability_to_pay.irr_20_price, tol=0.05)
+
+    # Capital Efficiency & Bear / Base / Bull Scenario Parity Checks
+    ce = pkg.capital_efficiency
+    if ce.roic is not None:
+        check("ROIC (LTM)", "exec.ce.roic", ce.roic, tol=0.0005)
+    if ce.roic_wacc_spread is not None:
+        check("ROIC - WACC Spread", "exec.ce.spread", ce.roic_wacc_spread, tol=0.0005)
+    if ce.ufcf_to_ebitda is not None:
+        check("Yr 1 UFCF / EBITDA", "exec.ce.ufcf_ebitda", ce.ufcf_to_ebitda, tol=0.0005)
+    if ce.fcf_to_net_income is not None:
+        check("LTM FCF / Net Income", "exec.ce.fcf_ni", ce.fcf_to_net_income, tol=0.0005)
+    for sc in pkg.scenarios:
+        check(f"Scenario {sc.label} Blended Price ($)", f"exec.scen.{sc.case}.blended", sc.blended_share_price, tol=0.02)
     return parity, failures
 
 

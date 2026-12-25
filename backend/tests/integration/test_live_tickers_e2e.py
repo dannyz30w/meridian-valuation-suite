@@ -82,6 +82,15 @@ def test_live_e2e_pipeline_and_accounting_invariants(valuation_service: Valuatio
     assert 0.0 <= mc.prob_above_market <= 1.0
     assert sum(b.count for b in mc.histogram) == mc.valid_iterations
 
-    # 10. Zero ERROR-level audit entries
+    # 10. Capital Efficiency, Bear/Base/Bull Scenarios, and NTM Comps
+    ce = pkg.capital_efficiency
+    assert ce.ufcf_to_ebitda is not None
+    assert ce.fcf_to_net_income is not None
+    assert [s.case for s in pkg.scenarios] == ["bear", "base", "bull"]
+    assert pkg.scenarios[0].blended_share_price < pkg.scenarios[1].blended_share_price < pkg.scenarios[2].blended_share_price
+    assert pkg.comps.ntm is not None
+    assert pkg.comps.ntm.coverage_count >= 1
+
+    # 11. Zero ERROR-level audit entries
     errors = [a for a in pkg.audit_log if a.severity == Severity.ERROR]
     assert not errors, f"Unexpected audit errors for {ticker}: {errors}"

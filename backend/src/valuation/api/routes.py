@@ -38,6 +38,8 @@ class RecalculateRequest(BaseModel):
     peers: list[str] | None = None
     lbo_assumptions: LBOAssumptions | None = None
     mc_assumptions: MonteCarloAssumptions | None = None
+    active_scenario: str = "base"
+    base_assumptions: DCFAssumptions | None = None
 
 
 class LBORecalculateRequest(BaseModel):
@@ -46,6 +48,8 @@ class LBORecalculateRequest(BaseModel):
     lbo_assumptions: LBOAssumptions
     mc_assumptions: MonteCarloAssumptions | None = None
     peers: list[str] | None = None
+    active_scenario: str = "base"
+    base_assumptions: DCFAssumptions | None = None
 
 
 class MonteCarloRunRequest(BaseModel):
@@ -54,6 +58,8 @@ class MonteCarloRunRequest(BaseModel):
     mc_assumptions: MonteCarloAssumptions
     lbo_assumptions: LBOAssumptions | None = None
     peers: list[str] | None = None
+    active_scenario: str = "base"
+    base_assumptions: DCFAssumptions | None = None
 
 
 class UpdatePeersRequest(BaseModel):
@@ -62,6 +68,8 @@ class UpdatePeersRequest(BaseModel):
     assumptions: DCFAssumptions | None = None
     lbo_assumptions: LBOAssumptions | None = None
     mc_assumptions: MonteCarloAssumptions | None = None
+    active_scenario: str = "base"
+    base_assumptions: DCFAssumptions | None = None
 
 
 class ExportRequest(BaseModel):
@@ -70,6 +78,8 @@ class ExportRequest(BaseModel):
     lbo_assumptions: LBOAssumptions | None = None
     mc_assumptions: MonteCarloAssumptions | None = None
     peers: list[str] | None = None
+    active_scenario: str = "base"
+    base_assumptions: DCFAssumptions | None = None
 
 
 @router.get("/health")
@@ -116,6 +126,8 @@ def recalculate(req: RecalculateRequest) -> ValuationPackage:
             peers=req.peers,
             lbo_assumptions=req.lbo_assumptions,
             mc_assumptions=req.mc_assumptions,
+            active_scenario=req.active_scenario,
+            base_assumptions=req.base_assumptions,
         )
     except (ValueError, SECClientError, MarketDataError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -130,6 +142,8 @@ def recalculate_lbo(req: LBORecalculateRequest) -> ValuationPackage:
             peers=req.peers,
             lbo_assumptions=req.lbo_assumptions,
             mc_assumptions=req.mc_assumptions,
+            active_scenario=req.active_scenario,
+            base_assumptions=req.base_assumptions,
         )
     except (ValueError, SECClientError, MarketDataError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -144,6 +158,8 @@ def run_montecarlo(req: MonteCarloRunRequest) -> ValuationPackage:
             peers=req.peers,
             lbo_assumptions=req.lbo_assumptions,
             mc_assumptions=req.mc_assumptions,
+            active_scenario=req.active_scenario,
+            base_assumptions=req.base_assumptions,
         )
     except (ValueError, SECClientError, MarketDataError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -161,6 +177,8 @@ def update_peers(req: UpdatePeersRequest) -> ValuationPackage:
             mc_assumptions_override=req.mc_assumptions,
             include_operating_leases=req.assumptions.include_operating_leases if req.assumptions else False,
             mid_year_convention=req.assumptions.mid_year_convention if req.assumptions else True,
+            active_scenario=req.active_scenario,
+            base_assumptions_override=req.base_assumptions,
         )
     except (ValueError, SECClientError, MarketDataError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -175,6 +193,8 @@ def export_xlsx(req: ExportRequest) -> Response:
             lbo_assumptions=req.lbo_assumptions,
             mc_assumptions=req.mc_assumptions,
             peers=req.peers,
+            active_scenario=req.active_scenario,
+            base_assumptions=req.base_assumptions,
         )
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         filename = f"{pkg.ticker}_Meridian_Valuation_{stamp}.xlsx"

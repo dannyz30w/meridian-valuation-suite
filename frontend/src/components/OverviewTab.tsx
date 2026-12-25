@@ -11,15 +11,17 @@ import {
   YAxis,
 } from 'recharts';
 import { AlertTriangle } from 'lucide-react';
-import { ValuationPackage } from '../types';
+import { ScenarioCaseId, ValuationPackage } from '../types';
 import { fmtMult, fmtPct, fmtPrice, fmtUsdM } from '../utils/format';
 
 interface OverviewTabProps {
   pkg: ValuationPackage;
+  activeCase: ScenarioCaseId;
+  onSelectScenario: (caseId: ScenarioCaseId) => void;
 }
 
-export const OverviewTab: React.FC<OverviewTabProps> = ({ pkg }) => {
-  const { ev_bridge: ev, football_field, market, financials, policy_notes } = pkg;
+export const OverviewTab: React.FC<OverviewTabProps> = ({ pkg, activeCase, onSelectScenario }) => {
+  const { ev_bridge: ev, football_field, market, financials, policy_notes, capital_efficiency: ce, scenarios } = pkg;
 
   const chartData = football_field
     .filter((r) => r.low !== null && r.high !== null && r.high >= r.low)
@@ -208,6 +210,158 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ pkg }) => {
           </div>
         </section>
       </div>
+
+      {/* Capital Efficiency & Cash Conversion Strip */}
+      <section className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-navy-900">
+            Capital Efficiency &amp; Cash Conversion
+          </span>
+          <span className="text-[10px] text-slate-500">
+            LTM SEC-Audited &amp; Projected Yr 1 UFCF
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">ROIC (LTM)</div>
+            <div className="num mt-0.5 text-base font-bold text-slate-900">
+              {ce.roic === null ? 'NM' : fmtPct(ce.roic, 1)}
+            </div>
+            <div className="mt-0.5 truncate text-[11px] text-slate-500">
+              NOPAT {fmtUsdM(ce.ltm_nopat)} / IC {fmtUsdM(ce.invested_capital)}
+            </div>
+          </div>
+          <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">ROIC − WACC Spread</div>
+            <div
+              className={`num mt-0.5 text-base font-bold ${
+                ce.roic_wacc_spread === null
+                  ? 'text-slate-400'
+                  : ce.roic_wacc_spread >= 0
+                  ? 'text-emerald-700'
+                  : 'text-rose-700'
+              }`}
+            >
+              {ce.roic_wacc_spread === null
+                ? 'NM'
+                : `${ce.roic_wacc_spread >= 0 ? '+' : ''}${fmtPct(ce.roic_wacc_spread, 1)}`}
+            </div>
+            <div className="mt-0.5 truncate text-[11px] text-slate-500">
+              vs. {fmtPct(ce.wacc, 2)} WACC (EVA spread)
+            </div>
+          </div>
+          <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">UFCF / EBITDA (Yr 1)</div>
+            <div className="num mt-0.5 text-base font-bold text-slate-900">
+              {ce.ufcf_to_ebitda === null ? 'NM' : fmtPct(ce.ufcf_to_ebitda, 1)}
+            </div>
+            <div className="mt-0.5 truncate text-[11px] text-slate-500">
+              Y1 UFCF {fmtUsdM(ce.y1_ufcf)} / EBITDA {fmtUsdM(ce.y1_ebitda)}
+            </div>
+          </div>
+          <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">FCF / Net Income (LTM)</div>
+            <div className="num mt-0.5 text-base font-bold text-slate-900">
+              {ce.fcf_to_net_income === null ? 'NM' : fmtPct(ce.fcf_to_net_income, 1)}
+            </div>
+            <div className="mt-0.5 truncate text-[11px] text-slate-500">
+              LTM FCF {fmtUsdM(ce.ltm_levered_fcf)} / NI {fmtUsdM(ce.ltm_net_income)}
+            </div>
+          </div>
+        </div>
+        {ce.ic_note && (
+          <div className="mt-2 text-[11px] italic text-slate-500">{ce.ic_note}</div>
+        )}
+      </section>
+
+      {/* Bear / Base / Bull Interactive Scenario Switcher */}
+      {scenarios.length > 0 && (
+        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-100 px-4 py-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-navy-900">
+              Operating Scenario Comparison — Bear / Base / Bull
+            </span>
+            <div className="flex items-center gap-1 rounded bg-white p-0.5 shadow-sm ring-1 ring-slate-200">
+              {scenarios.map((s) => {
+                const isAct = activeCase === s.case;
+                return (
+                  <button
+                    key={s.case}
+                    type="button"
+                    onClick={() => onSelectScenario(s.case)}
+                    className={`rounded px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                      isAct
+                        ? s.case === 'bear'
+                          ? 'bg-rose-700 text-white'
+                          : s.case === 'bull'
+                          ? 'bg-emerald-700 text-white'
+                          : 'bg-navy-800 text-white'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {s.case.charAt(0).toUpperCase() + s.case.slice(1)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-4 py-2 text-left font-semibold">Case</th>
+                  <th className="px-3 py-2 text-right font-semibold">WACC</th>
+                  <th className="px-3 py-2 text-right font-semibold">Yr 5 Rev ($M)</th>
+                  <th className="px-3 py-2 text-right font-semibold">Yr 5 EBITDA ($M)</th>
+                  <th className="px-3 py-2 text-right font-semibold">DCF PGM</th>
+                  <th className="px-3 py-2 text-right font-semibold">DCF Exit</th>
+                  <th className="px-3 py-2 text-right font-semibold">Blended Implied</th>
+                  <th className="px-4 py-2 text-right font-semibold">vs. Market</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {scenarios.map((s) => {
+                  const isAct = activeCase === s.case;
+                  return (
+                    <tr
+                      key={s.case}
+                      onClick={() => onSelectScenario(s.case)}
+                      className={`cursor-pointer transition ${
+                        isAct ? 'bg-blue-50/80 font-semibold text-navy-900' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <td className="px-4 py-2">
+                        <span className="font-semibold">{s.label}</span>
+                        {isAct && (
+                          <span className="ml-2 rounded bg-navy-800 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
+                            Active
+                          </span>
+                        )}
+                      </td>
+                      <td className="num px-3 py-2 text-right">{fmtPct(s.wacc, 2)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtUsdM(s.yr5_revenue)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtUsdM(s.yr5_ebitda)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtPrice(s.pgm_share_price)}</td>
+                      <td className="num px-3 py-2 text-right">{fmtPrice(s.exit_share_price)}</td>
+                      <td className="num px-3 py-2 text-right font-bold text-navy-900">
+                        {fmtPrice(s.blended_share_price)}
+                      </td>
+                      <td
+                        className={`num px-4 py-2 text-right font-semibold ${
+                          s.upside_downside_pct >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                        }`}
+                      >
+                        {s.upside_downside_pct >= 0 ? '+' : ''}
+                        {fmtPct(s.upside_downside_pct, 1)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {/* Valuation Summary Table */}
       <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">

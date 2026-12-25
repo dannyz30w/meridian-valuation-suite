@@ -220,6 +220,44 @@ class CompsImpliedRange(BaseModel):
     high_share_price: float | None = None
 
 
+class NTMCompanyMetrics(BaseModel):
+    """Forward NTM consensus estimate row (NOT SEC-audited GAAP)."""
+
+    ticker: str
+    company_name: str
+    is_target: bool = False
+    share_price: float
+    market_cap: float
+    enterprise_value: float
+    ntm_revenue: float | None = None
+    ntm_ebitda: float | None = None
+    forward_eps: float | None = None
+    ntm_ev_revenue: float | None = None
+    ntm_ev_ebitda: float | None = None
+    ntm_pe: float | None = None
+    has_consensus: bool = False
+
+
+class NTMCompsSummaryStats(BaseModel):
+    ev_revenue: MultipleSummaryStats
+    ev_ebitda: MultipleSummaryStats
+    pe: MultipleSummaryStats
+
+
+class NTMCompsData(BaseModel):
+    """Optional Forward (NTM) consensus comps data strictly separated from SEC-audited LTM."""
+
+    companies: list[NTMCompanyMetrics]
+    summary_stats: NTMCompsSummaryStats
+    implied_ranges: list[CompsImpliedRange]
+    coverage_count: int = 0
+    disclaimer: str = (
+        "Forward NTM Consensus Estimates (Yahoo Finance — Not SEC-Audited GAAP). "
+        "NTM Revenue blends FY1/FY2 analyst consensus; NTM EBITDA applies SEC LTM EBITDA margin "
+        "to NTM Revenue; NTM P/E uses consensus Forward EPS."
+    )
+
+
 class CompsOutput(BaseModel):
     target_ticker: str
     peer_tickers: list[str]
@@ -230,6 +268,7 @@ class CompsOutput(BaseModel):
     summary_stats: CompsSummaryStats
     implied_ranges: list[CompsImpliedRange]
     failed_peers: dict[str, str] = Field(default_factory=dict)
+    ntm: NTMCompsData | None = None
 
 
 class FootballFieldRange(BaseModel):
@@ -410,6 +449,43 @@ class MonteCarloOutput(BaseModel):
     driver_contributions: list[DriverContribution]
 
 
+class CapitalEfficiencyMetrics(BaseModel):
+    """Fundamental capital efficiency & cash conversion metrics."""
+
+    ltm_nopat: float | None = None
+    invested_capital: float | None = None
+    roic: float | None = None
+    wacc: float
+    roic_wacc_spread: float | None = None
+    ltm_levered_fcf: float | None = None
+    ltm_net_income: float | None = None
+    fcf_to_net_income: float | None = None
+    y1_ufcf: float
+    y1_ebitda: float
+    ufcf_to_ebitda: float | None = None
+    ic_note: str | None = None
+
+
+class ScenarioCaseSummary(BaseModel):
+    """Summary of one operating DCF scenario (Bear, Base, or Bull)."""
+
+    case: str  # "bear" | "base" | "bull"
+    label: str  # "Bear Case" | "Base Case" | "Bull Case"
+    assumptions: DCFAssumptions
+    rev_growth_delta: float
+    ebit_margin_delta: float
+    beta_delta: float
+    terminal_g_delta: float
+    exit_multiple_delta: float
+    wacc: float
+    yr5_revenue: float
+    yr5_ebitda: float
+    pgm_share_price: float
+    exit_share_price: float
+    blended_share_price: float
+    upside_downside_pct: float
+
+
 class ValuationPackage(BaseModel):
     """Top-level response payload consumed by API, UI, and Excel workbook exporter."""
 
@@ -423,6 +499,9 @@ class ValuationPackage(BaseModel):
     comps: CompsOutput
     lbo: LBOOutput
     monte_carlo: MonteCarloOutput
+    capital_efficiency: CapitalEfficiencyMetrics
+    active_scenario: str = "base"
+    scenarios: list[ScenarioCaseSummary] = Field(default_factory=list)
     football_field: list[FootballFieldRange]
     audit_log: list[AuditEntry] = Field(default_factory=list)
     policy_notes: list[str] = Field(default_factory=list)

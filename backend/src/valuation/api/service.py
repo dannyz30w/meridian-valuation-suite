@@ -112,6 +112,8 @@ class ValuationService:
         assumptions_override: DCFAssumptions | None = None,
         lbo_assumptions_override: LBOAssumptions | None = None,
         mc_assumptions_override: MonteCarloAssumptions | None = None,
+        active_scenario: str = "base",
+        base_assumptions_override: DCFAssumptions | None = None,
     ) -> ValuationPackage:
         norm = SECClient.normalize_ticker(ticker)
         target_fin, target_mkt = self._load_company(norm, force_refresh=force_refresh)
@@ -143,6 +145,8 @@ class ValuationService:
             failed_peers=failed_peers,
             peer_source=peer_res.source,
             peer_warning=peer_res.warning,
+            active_scenario=active_scenario,
+            base_assumptions_override=base_assumptions_override,
         )
 
     def recalculate(
@@ -152,6 +156,8 @@ class ValuationService:
         peers: list[str] | None = None,
         lbo_assumptions: LBOAssumptions | None = None,
         mc_assumptions: MonteCarloAssumptions | None = None,
+        active_scenario: str = "base",
+        base_assumptions: DCFAssumptions | None = None,
     ) -> ValuationPackage:
         norm = SECClient.normalize_ticker(ticker)
         return self.analyze(
@@ -163,6 +169,8 @@ class ValuationService:
             assumptions_override=assumptions,
             lbo_assumptions_override=lbo_assumptions,
             mc_assumptions_override=mc_assumptions,
+            active_scenario=active_scenario,
+            base_assumptions_override=base_assumptions,
         )
 
     def export_xlsx(
@@ -173,6 +181,8 @@ class ValuationService:
         mc_assumptions: MonteCarloAssumptions | None = None,
         peers: list[str] | None = None,
         output_path: Path | None = None,
+        active_scenario: str = "base",
+        base_assumptions: DCFAssumptions | None = None,
     ) -> tuple[WorkbookBuildResult, ValuationPackage]:
         norm = SECClient.normalize_ticker(ticker)
         pkg = self.analyze(
@@ -184,6 +194,8 @@ class ValuationService:
             assumptions_override=assumptions,
             lbo_assumptions_override=lbo_assumptions,
             mc_assumptions_override=mc_assumptions,
+            active_scenario=active_scenario,
+            base_assumptions_override=base_assumptions,
         )
         if output_path is None:
             stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
